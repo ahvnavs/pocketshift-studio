@@ -10,14 +10,19 @@
   <nav>
     <div class="container nav-inner">
       <a class="brand" href="index.html">
-        <span class="brand-mark">PS</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"></polygon>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </span>
         <span>PocketShift</span>
         <span class="version-pill">v2.0.0</span>
       </a>
       <div class="nav-links">
         <a href="#states">3-State Engine</a>
-        <a href="#preview">Console v2</a>
-        <a href="#features">Features</a>
+        <a href="#preview">Control Plane</a>
+        <a href="#features">Capabilities</a>
         <a href="#pricing">Pricing</a>
         <a href="#faq">FAQ</a>
         <a href="docs.html">Docs</a>
@@ -29,162 +34,163 @@
   <header class="hero container">
     <div class="eyebrow-row">
       <span class="eyebrow">PocketShift v2.0 &bull; OpenShift-Inspired Local Workbench</span>
-      <span class="eyebrow proof">256 MB Cap / Core Container &bull; Verified via docker stats</span>
+      <span class="eyebrow proof">256 MB Base Cap / Core Container &bull; Verified via docker stats</span>
     </div>
-    <h1>OpenShift-Style DevOps, Cloud Emulators &amp; AI Workbench on Your Laptop</h1>
+    <h1>Local Cloud, DevSecOps &amp; AI Workbench With Auto-Wiring and Global RBAC</h1>
     <p class="lead">
-      Boot a non-root FastAPI Control Plane, Prometheus, Grafana, and SQLite persistence in 60 seconds with
-      zero cloud bills and zero edits to your repo. Scale up LocalStack AWS, Azurite Azure, Postgres, Redis,
-      Ollama AI, and MLflow only when you need them.
+      Run <code>./pocketshift init</code> to pin versions, provision <code>cluster-admin</code> IAM credentials, and auto-wire
+      PostgreSQL, Redis, LocalStack AWS, Azurite Azure, Ollama AI, and MLflow over an isolated Docker network&mdash;with zero
+      cloud spend and zero edits to your repository.
     </p>
     <div class="cta-row">
-      <a class="btn primary" href="{{GUMROAD_PRO_URL}}">Get PocketShift Pro — $24</a>
+      <a class="btn primary" href="{{GUMROAD_PRO_URL}}">Get PocketShift Pro &mdash; $24</a>
       <a class="btn" href="{{GITHUB_COMMUNITY_URL}}">Try Free Community Edition</a>
       <a class="btn" href="{{DOCKERHUB_URL}}">Docker Hub Images</a>
     </div>
 
     <div class="proof-grid">
       <div class="terminal-box">
-        <div>$ ./pocketshift doctor &amp;&amp; ./pocketshift up</div>
-        <div class="ok">[OK] Host: linux | Engine: docker compose | State: EXISTING_PROJECT</div>
-        <div class="ok">[OK] Web Console : http://localhost:8080/console</div>
-        <div class="ok">[OK] Prometheus  : http://localhost:9090 | Grafana: :3000</div>
+        <div>$ ./pocketshift init &amp;&amp; ./pocketshift up</div>
+        <div class="ok">[OK] Wired .pocketshift/wired.env (0600) &amp; integrations.json</div>
+        <div class="ok">[OK] State: EXISTING_PROJECT (/workspace:ro) | RBAC: Enabled</div>
+        <div class="ok">[OK] Console : http://localhost:8080/console (Global IAM Gate)</div>
         <div class="dim">$ ./pocketshift scaffold python-fastapi demo-api &amp;&amp; ./pocketshift audit</div>
       </div>
       <div class="terminal-box">
-        <div class="dim">$ docker stats --no-stream (core stack)</div>
+        <div class="dim">$ docker stats --no-stream (core control plane)</div>
         <div>NAME                        MEM USAGE / LIMIT</div>
         <div class="ok">pocketshift-control-plane   ~48MiB / 256MiB</div>
         <div class="ok">pocketshift-prometheus      ~52MiB / 256MiB</div>
         <div class="ok">pocketshift-grafana         ~84MiB / 256MiB</div>
+        <div class="dim">Catalog profiles (7)        0MiB until installed</div>
       </div>
     </div>
   </header>
 
   <section id="states" class="container">
-    <h2>Works In Any State — Zero Risk to Your Code</h2>
+    <h2>Non-Destructive 3-State Engine &mdash; Zero Risk to Your Code</h2>
     <p class="section-sub">
-      Your working directory is mounted strictly read-only (<code>/workspace:ro</code>). All scaffolds,
-      blueprints, SQLite history, and reports stay cleanly inside <code>.pocketshift/</code>.
+      Your working directory is mounted strictly read-only (<code>/workspace:ro</code>). All scaffolds, IaC blueprints,
+      SQLite v3 history, IAM sessions, and wired secrets live cleanly inside <code>.pocketshift/</code>.
     </p>
     <div class="grid-3">
       <div class="card">
-        <span class="tag">BLANK FOLDER</span>
+        <span class="tag">BLANK</span>
         <h3>Instant Production Scaffold</h3>
-        <p>Start in an empty folder. Run <code>./pocketshift new-app</code> or choose from 4 production starters (FastAPI, Express, Go, AI/RAG) in <code>.pocketshift/apps/</code>.</p>
+        <p>Start in an empty directory. Run <code>./pocketshift new-app</code> or provision 4 non-root workloads (FastAPI, Express, Go, AI/RAG) into <code>.pocketshift/apps/</code> with auto-injected <code>.env.pocketshift</code>.</p>
       </div>
       <div class="card">
-        <span class="tag">EXISTING REPOSITORY</span>
-        <h3>Read-Only Non-Destructive Sidecar</h3>
-        <p>Detects languages, frameworks, Dockerfiles, K8s, and Terraform read-only—scoring readiness and auditing security without altering a single file.</p>
+        <span class="tag emerald">EXISTING_PROJECT</span>
+        <h3>Read-Only Sidecar Intelligence</h3>
+        <p>Detects languages, frameworks, composition ratios, Dockerfiles, K8s manifests, and Terraform read-only&mdash;computing readiness and DevSecOps radar scores without touching source files.</p>
       </div>
       <div class="card">
-        <span class="tag">BUSY MACHINE</span>
-        <h3>Auto Free-Port Fallback &amp; Triage</h3>
-        <p>Detects active containers or reachable <code>kubectl</code> contexts, auto-picks free host ports if 8080/9090/3000 are busy, and triages live host alerts.</p>
+        <span class="tag violet">ACTIVE_ENV</span>
+        <h3>Auto-Port Fallback &amp; Live Triage</h3>
+        <p>Detects running containers and reachable <code>kubectl</code> contexts, picks free host ports automatically when 8080/9090/3000 are occupied, and streams live telemetry.</p>
       </div>
     </div>
   </section>
 
   <section id="preview" class="container">
-    <h2>Interactive Web Console v2 Preview</h2>
+    <h2>Universal Dark Control Plane Preview</h2>
     <p class="section-sub">
-      100% offline with zero external CDNs. Switch across Developer, Admin / Ops, and AI &amp; MLOps perspectives—or press <code>Ctrl+K</code> anywhere.
+      100% offline with zero external CDNs. Protected by global IAM authentication across Developer, Admin / Ops, and AI &amp; MLOps perspectives&mdash;with <code>Ctrl+K</code> command navigation.
     </p>
     <div class="console-preview">
       <div class="console-bar">
         <div>
           <span class="mock-dots"><i></i><i></i><i></i></span>
-          <strong>PocketShift Console v2.0 &bull; http://localhost:8080/console</strong>
+          <strong>PocketShift Control Plane v2.0 &bull; Global IAM &amp; RBAC</strong>
         </div>
         <div class="mock-tabs" role="tablist" aria-label="Console Preview Perspectives">
           <button class="mock-tab active" data-mock-tab="dev" type="button">Developer Topology</button>
-          <button class="mock-tab" data-mock-tab="audit" type="button">DevSecOps Audit</button>
-          <button class="mock-tab" data-mock-tab="ai" type="button">AI &amp; MLOps Hub</button>
+          <button class="mock-tab" data-mock-tab="ops" type="button">Observability &amp; Policy</button>
+          <button class="mock-tab" data-mock-tab="ai" type="button">AI &amp; MLOps</button>
         </div>
       </div>
 
       <div class="mock-pane active" id="mock-dev">
         <div class="mini-tile">
-          <strong>Interactive SVG Topology</strong>
-          <p class="muted">Live node graph wiring Control Plane, Prometheus, Grafana, SQLite v2, scaffolded apps, and active Catalog containers with click-to-inspect drawer.</p>
+          <strong>Layered SVG Architecture Topology</strong>
+          <p class="muted">Geometric nodes for Control Plane, Observability, SQLite, Workloads, and Catalog services with pinned image tags and animated auto-wiring links.</p>
         </div>
         <div class="mini-tile">
-          <strong>App Scaffolder &amp; Blueprints</strong>
-          <p class="muted">Generate <code>python-fastapi</code>, <code>node-express</code>, <code>go-service</code>, or <code>ai-rag-api</code> plus hardened Dockerfile, GitHub Actions, K8s &amp; Terraform.</p>
+          <strong>Workloads &amp; IaC Blueprints</strong>
+          <p class="muted">Scaffold <code>python-fastapi</code>, <code>node-express</code>, <code>go-service</code>, or <code>ai-rag-api</code> plus hardened Dockerfile, K8s YAML, Terraform &amp; GitHub Actions.</p>
         </div>
         <div class="mini-tile">
-          <strong>OperatorHub &amp; Cloud Lab</strong>
-          <p class="muted">7 on-demand services at 0 MB idle RAM plus ready-to-copy LocalStack AWS CLI/Terraform and Azurite Azure Blob recipes.</p>
+          <strong>Service Catalog &amp; Cloud Emulation</strong>
+          <p class="muted">7 on-demand Docker Compose profiles at 0 MB idle RAM plus ready-to-copy LocalStack AWS, Azurite Azure, PostgreSQL, and Redis recipes.</p>
         </div>
       </div>
 
-      <div class="mock-pane" id="mock-audit">
+      <div class="mock-pane" id="mock-ops">
         <div class="mini-tile">
-          <strong>DevSecOps Score &amp; Sub-Scores</strong>
-          <p class="muted">Overall 0-100 score ring plus 4 category bars: Security, Containers, Reliability, and Cloud IaC.</p>
+          <strong>Prometheus Charts &amp; Log Explorer</strong>
+          <p class="muted">Live SVG area/line charts (<code>15m</code>/<code>1h</code>/<code>6h</code>) with hover crosshairs alongside a filterable structured JSON log terminal and SSE feed.</p>
           <div class="mini-bar"><span style="width:94%;"></span></div>
         </div>
         <div class="mini-tile">
-          <strong>SQLite History &amp; Markdown Exports</strong>
-          <p class="muted">Every audit and incident diagnosis is persisted locally in <code>pocketshift.db</code> with 1-click Markdown report downloads.</p>
+          <strong>DevSecOps 4-Axis Radar &amp; Donut</strong>
+          <p class="muted">Visualize <code>Security</code>, <code>Containers</code>, <code>Reliability</code>, and <code>Cloud IaC</code> sub-scores, severity distribution, SQLite history, and Markdown exports.</p>
         </div>
         <div class="mini-tile">
-          <strong>Dual-Audience Incident RCA</strong>
-          <p class="muted">Paste logs or simulate 6 failure modes to get a Beginner Plain-English Fix alongside an Engineer CLI Runbook.</p>
+          <strong>Global IAM &amp; RBAC Matrix</strong>
+          <p class="muted">Authenticate once for <code>cluster-admin</code>, <code>developer</code>, or read-only <code>viewer</code> roles, provision accounts, and audit platform integrations.</p>
         </div>
       </div>
 
       <div class="mock-pane" id="mock-ai">
         <div class="mini-tile">
-          <strong>Offline-First AI Assistant</strong>
-          <p class="muted">Deterministic engineering KB works air-gapped, with automatic Ollama local LLM (<code>llama3.2:1b</code>, <code>qwen2.5:1.5b</code>) and optional BYOK detection.</p>
+          <strong>Local LLM &amp; Offline AI Assistant</strong>
+          <p class="muted">Deterministic engineering KB works air-gapped, with automatic Ollama CPU runtime (<code>llama3.2:1b</code>, <code>qwen2.5:1.5b</code>) and boolean-only BYOK flags.</p>
         </div>
         <div class="mini-tile">
-          <strong>MLOps Benchmark Tracker</strong>
-          <p class="muted">Run reproducible prompt benchmarks, track scores &amp; latency bars in SQLite, and bridge directly to MLflow when installed.</p>
+          <strong>MLOps Latency vs. Quality Chart</strong>
+          <p class="muted">Interactive SVG scatter &amp; comparison bars tracking run quality (0-100) vs. latency (ms) in SQLite and auto-wired MLflow.</p>
         </div>
         <div class="mini-tile">
-          <strong>Live SSE Event Stream</strong>
-          <p class="muted">Real-time activity feed via <code>/api/events/stream</code> captures every scaffold, audit, catalog install, and benchmark run.</p>
+          <strong>Incident RCA &amp; Runbooks</strong>
+          <p class="muted">Paste logs or simulate 6 Kubernetes/cloud failure modes to generate plain-English root cause guides and copyable CLI runbooks.</p>
         </div>
       </div>
     </div>
   </section>
 
   <section id="features" class="container">
-    <h2>Everything Built Into PocketShift v2.0</h2>
-    <p class="section-sub">Engineered for solo developers, DevSecOps leads, and agencies building local POCs without cloud waste.</p>
+    <h2>Complete v2.0 Engineering Capabilities</h2>
+    <p class="section-sub">Built for solo engineers, platform teams, and agencies shipping local POCs without cloud waste.</p>
     <div class="grid-3">
       <div class="card">
-        <span class="tag">DEVOPS STUDIO</span>
-        <h3>Scaffolder &amp; Blueprints</h3>
-        <p>4 starter apps plus instant non-root Dockerfiles, least-privilege GitHub Actions CI/CD, hardened Kubernetes manifests, and dual-mode Terraform.</p>
+        <span class="tag">INSTALLER &amp; WIRING</span>
+        <h3>Interactive Stack &amp; Version Picker</h3>
+        <p><code>./pocketshift init</code> pins image tags for PostgreSQL, Redis, LocalStack, Azurite, Ollama, and MLflow, and auto-wires <code>DATABASE_URL</code>, S3, and tracking URIs.</p>
       </div>
       <div class="card">
-        <span class="tag">ZERO IDLE RAM</span>
-        <h3>7-Service On-Demand Catalog</h3>
-        <p>Postgres 16, Redis 7, AWS LocalStack, Azure Azurite, Ollama AI, MLflow, and Incident Lab stay at 0 MB RAM until installed.</p>
+        <span class="tag">IAM &amp; RBAC</span>
+        <h3>Global Role-Based Access Control</h3>
+        <p>Stdlib PBKDF2-SHA256 hashing and SQLite-backed sessions protect every <code>/api/*</code> route across <code>cluster-admin</code>, <code>developer</code>, and <code>viewer</code> roles.</p>
+      </div>
+      <div class="card">
+        <span class="tag emerald">OBSERVABILITY</span>
+        <h3>Prometheus Charts &amp; Log Explorer</h3>
+        <p>Real-time SVG time-series metrics (<code>15m|1h|6h</code>), secret-redacted ring-buffer structured logs, SSE stream, and Platform Integrations view.</p>
       </div>
       <div class="card">
         <span class="tag">DEVSECOPS</span>
-        <h3>Static Auditor &amp; Exports</h3>
-        <p>Detects hardcoded keys, root containers, missing probes/limits, permissive CI permissions, and open Terraform CIDRs with SQLite history.</p>
+        <h3>Policy Scan Radar &amp; Exports</h3>
+        <p>4-axis domain radar, severity donut, and trend history scanning secrets, non-root containers, probes, CI permissions, and Terraform CIDRs.</p>
       </div>
       <div class="card">
-        <span class="tag">OFFLINE AI + MLOPS</span>
-        <h3>AI Hub &amp; Benchmark Tracker</h3>
-        <p>Offline engineering assistant, CPU-friendly Ollama model hub, boolean-safe BYOK status, and SQLite-backed MLOps evaluation runs.</p>
+        <span class="tag violet">AI &amp; MLOPS</span>
+        <h3>Ollama Hub &amp; Benchmark Tracker</h3>
+        <p>Offline engineering assistant, CPU-ready Ollama pull commands, safe boolean BYOK indicators, and Latency vs. Quality MLOps benchmarks.</p>
       </div>
       <div class="card">
-        <span class="tag">CROSS-PLATFORM</span>
-        <h3>Linux, WSL2, macOS &amp; Podman</h3>
-        <p>Auto-detects Docker Compose or Podman Compose, handles host UID permissions safely, and adapts ports automatically.</p>
-      </div>
-      <div class="card">
-        <span class="tag">KUBERNETES READY</span>
-        <h3>Marketplace Helm 3 Chart</h3>
-        <p>Deploy PocketShift into staging or team clusters via the included non-root <code>charts/pocketshift</code> Helm 3 chart.</p>
+        <span class="tag">ZERO IDLE RAM</span>
+        <h3>Cross-Platform &amp; Helm 3 Ready</h3>
+        <p>Runs non-root (<code>USER 1000:1000</code>) on Linux, WSL2, macOS, Docker or Podman Compose, plus a Marketplace-ready Helm 3 chart.</p>
       </div>
     </div>
   </section>
@@ -195,16 +201,16 @@
     <div class="grid-3">
       <div class="card pricing-card">
         <div>
-          <span class="tag">MIT OPEN SOURCE</span>
+          <span class="tag emerald">MIT OPEN SOURCE</span>
           <h3>Community</h3>
           <div class="price">$0 <span>forever</span></div>
           <ul class="check">
             <li>Core Control Plane, Prometheus &amp; Grafana</li>
-            <li>3-State Read-Only Engine &amp; Workspace Summary</li>
-            <li>4 Starter Scaffolds &amp; Hardened Blueprints</li>
-            <li>DevSecOps Auditor, SQLite History &amp; Exports</li>
-            <li>Offline RCA, AI KB &amp; MLOps Tracker</li>
-            <li>Postgres 16 &amp; Redis 7 Catalog Profiles</li>
+            <li>Global IAM &amp; RBAC (<code>cluster-admin</code>, <code>developer</code>, <code>viewer</code>)</li>
+            <li>Observability Metrics Charts &amp; Structured Log Explorer</li>
+            <li>3-State Read-Only Engine &amp; 4 Starter Workloads</li>
+            <li>DevSecOps Policy Radar, SQLite History &amp; Exports</li>
+            <li>PostgreSQL 16 &amp; Redis 7 Auto-Wired Profiles</li>
           </ul>
         </div>
         <div class="pricing-actions">
@@ -220,11 +226,11 @@
           <div class="price">$24 <span>one-time</span></div>
           <ul class="check">
             <li>Everything in Community Edition</li>
-            <li>AWS LocalStack Mock (S3, SQS, SNS, IAM, STS)</li>
-            <li>Azure Azurite Blob, Queue &amp; Table Emulator</li>
+            <li>LocalStack AWS Emulator (S3, SQS, SNS, IAM, STS)</li>
+            <li>Azurite Azure Blob, Queue &amp; Table Emulator</li>
             <li>Local Ollama AI Runtime &amp; RCA Enrichment</li>
-            <li>MLflow Experiment &amp; Artifact Server</li>
-            <li>Incident Lab Chaos Failure Container</li>
+            <li>MLflow Server Auto-Wired to Postgres &amp; S3</li>
+            <li>Incident Lab Chaos &amp; Failure Simulator</li>
           </ul>
         </div>
         <div class="pricing-actions">
@@ -234,11 +240,11 @@
 
       <div class="card pricing-card">
         <div>
-          <span class="tag">UP TO 10 DEVS / CLIENT POCs</span>
+          <span class="tag violet">UP TO 10 DEVS / CLIENT POCs</span>
           <h3>Team / Agency</h3>
           <div class="price">$69 <span>one-time</span></div>
           <ul class="check">
-            <li>Everything in Solo Pro for up to 10 developers</li>
+            <li>Everything in Solo Pro for up to 10 engineers</li>
             <li>Unlimited local client POC environments</li>
             <li>Marketplace-ready Helm 3 Chart included</li>
             <li>Standardized Audit &amp; Runbook Templates</li>
@@ -256,23 +262,19 @@
     <h2>Frequently Asked Questions</h2>
     <div class="faq-item">
       <h3>Is PocketShift safe to run inside an existing production repository?</h3>
-      <p>Yes. Your project directory is mounted strictly read-only (<code>/workspace:ro</code>). PocketShift never edits, overwrites, or deletes user files—all generated apps, blueprints, SQLite databases, and audit reports live inside <code>.pocketshift/</code>.</p>
+      <p>Yes. Your project directory is mounted strictly read-only (<code>/workspace:ro</code>). PocketShift never edits, overwrites, or deletes user files&mdash;all generated workloads, IaC blueprints, SQLite databases, and wired configs live inside <code>.pocketshift/</code>.</p>
+    </div>
+    <div class="faq-item">
+      <h3>How do Global IAM credentials and Auto-Wiring work?</h3>
+      <p>Run <code>./pocketshift init</code> to configure your <code>cluster-admin</code> username/password and select pinned catalog versions. PocketShift writes chmod-<code>0600</code> credentials and auto-wired endpoints (<code>DATABASE_URL</code>, <code>REDIS_URL</code>, <code>AWS_ENDPOINT_URL</code>, <code>MLFLOW_TRACKING_URI</code>) into <code>.pocketshift/wired.env</code> and <code>.pocketshift/integrations.json</code>.</p>
     </div>
     <div class="faq-item">
       <h3>How much RAM does PocketShift actually use?</h3>
-      <p>Each core container (<code>control-plane</code>, <code>prometheus</code>, <code>grafana</code>) is hard-capped at 256 MB RAM. All 7 optional catalog services run via Docker Compose profiles and consume <strong>0 MB RAM</strong> until you run <code>./pocketshift catalog install &lt;service&gt;</code>.</p>
+      <p>Each core container (<code>control-plane</code>, <code>prometheus</code>, <code>grafana</code>) is hard-capped at 256 MB RAM. All 7 optional catalog services run via Docker Compose profiles and consume <strong>0 MB RAM</strong> until installed.</p>
     </div>
     <div class="faq-item">
       <h3>Does it work 100% offline without paid AI keys or cloud accounts?</h3>
-      <p>Yes. Both the Web Console and this website load zero external CDNs. DevSecOps audits, incident RCA, AI assistant answers, LocalStack AWS, and Azurite Azure run completely locally with zero cloud spend.</p>
-    </div>
-    <div class="faq-item">
-      <h3>Do I need an AWS or Azure account to use Cloud Lab?</h3>
-      <p>No. LocalStack (port 4566) and Azurite (ports 10000-10002) emulate AWS and Azure Storage locally, and PocketShift provides copyable AWS CLI, Azure CLI, Python SDK, and dual-mode Terraform snippets.</p>
-    </div>
-    <div class="faq-item">
-      <h3>Can I upgrade from Community to Pro or Team later?</h3>
-      <p>Yes. Community and Pro share the exact same architecture and <code>.pocketshift/</code> state directory. Upgrading simply unlocks the Pro catalog profiles (`aws-mock`, `azure-mock`, `ollama-ai`, `mlflow`, `incident-lab`) with a one-time purchase.</p>
+      <p>Yes. Both the Web Console and this website load zero external CDNs. Observability charts, DevSecOps scans, incident RCA, offline AI answers, LocalStack AWS, and Azurite Azure run completely locally with zero cloud spend.</p>
     </div>
   </section>
 
