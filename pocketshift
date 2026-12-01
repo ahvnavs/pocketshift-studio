@@ -8,6 +8,7 @@ STATE_DIR="$SCRIPT_DIR/.pocketshift"
 RUNTIME_ENV="$STATE_DIR/runtime.env"
 APPS_JSON="$STATE_DIR/apps.json"
 DEFAULT_EDITION="pro"
+POCKETSHIFT_VERSION="2.0.0"
 PRO_CHECKOUT_URL="${POCKETSHIFT_PRO_URL:-https://pocketshift.gumroad.com/l/pro}"
 
 ALL_PROFILES=(postgres redis aws-mock azure-mock ollama-ai mlflow incident-lab)
@@ -36,36 +37,154 @@ log_ok()    { printf "%b[OK]%b %s\n" "$C_GREEN" "$C_RESET" "$*"; }
 log_warn()  { printf "%b[WARN]%b %s\n" "$C_YELLOW" "$C_RESET" "$*"; }
 log_err()   { printf "%b[ERROR]%b %s\n" "$C_RED" "$C_RESET" "$*" >&2; }
 
+detect_host_os() {
+  local uname_s
+  uname_s="$(uname -s 2>/dev/null || echo "Unknown")"
+  case "$uname_s" in
+    Darwin)
+      echo "macos"
+      ;;
+    Linux)
+      if [ -n "${WSL_DISTRO_NAME:-}" ] || grep -qiE "(microsoft|wsl)" /proc/version 2>/dev/null || grep -qiE "(microsoft|wsl)" /proc/sys/kernel/osrelease 2>/dev/null; then
+        echo "wsl2"
+      else
+        echo "linux"
+      fi
+      ;;
+    *)
+      printf "%s" "$uname_s" | tr '[:upper:]' '[:lower:]'
+      ;;
+  esac
+}
+
+detect_os_detail() {
+  local host_os
+  host_os="$(detect_host_os)"
+  case "$host_os" in
+    macos)
+      local mac_ver
+      mac_ver="$(sw_vers -productVersion 2>/dev/null || uname -r)"
+      echo "macOS $mac_ver ($(uname -m))"
+      ;;
+    wsl2)
+      local distro="Linux"
+      if [ -r /etc/os-release ]; then
+        distro="$(awk -F= '/^PRETTY_NAME=/{gsub(/"/,"",$2); print $2}' /etc/os-release 2>/dev/null || echo "Linux")"
+      fi
+      echo "$distro [WSL2]"
+      ;;
+    linux)
+      local distro="Linux"
+      if [ -r /etc/os-release ]; then
+        distro="$(awk -F= '/^PRETTY_NAME=/{gsub(/"/,"",$2); print $2}' /etc/os-release 2>/dev/null || echo "Linux")"
+      fi
+      echo "$distro ($(uname -m))"
+      ;;
+    *)
+      uname -srm 2>/dev/null || echo "$host_os"
+      ;;
+  esac
+}
+
+CONTAINER_CLI=""
+CONTAINER_ENGINE=""
 COMPOSE_CMD=()
+
 detect_compose() {
-  if docker compose version >/dev/null 2>&1; then
-    COMPOSE_CMD=(docker compose)
-  elif command -v docker-compose >/dev/null 2>&1; then
-    COMPOSE_CMD=(docker-compose)
-  else
-    return 1
+  CONTAINER_CLI=""
+  CONTAINER_ENGINE=""
+  COMPOSE_CMD=()
+
+  if command -v docker >/dev/null 2>&1; then
+    CONTAINER_CLI="docker"
+    if docker compose version >/dev/null 2>&1; then
+      CONTAINER_ENGINE="docker compose"
+      COMPOSE_CMD=(docker compose)
+      return 0
+    elif command -v docker-compose >/dev/null 2>&1; then
+      CONTAINER_ENGINE="docker-compose"
+      COMPOSE_CMD=(docker-compose)
+      return 0
+    fi
   fi
+
+  if command -v podman >/dev/null 2>&1; then
+    CONTAINER_CLI="podman"
+    if podman compose version >/dev/null 2>&1; then
+      CONTAINER_ENGINE="podman compose"
+      COMPOSE_CMD=(podman compose)
+      return 0
+    elif command -v podman-compose >/dev/null 2>&1; then
+      CONTAINER_ENGINE="podman-compose"
+      COMPOSE_CMD=(podman-compose)
+      return 0
+    fi
+  fi
+
+  return 1
+}
+
+container_daemon_ok() {
+  if [ -z "$CONTAINER_CLI" ]; then
+    detect_compose >/dev/null 2>&1 || true
+  fi
+  if [ -n "$CONTAINER_CLI" ] && "$CONTAINER_CLI" info >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    CONTAINER_CLI="docker"
+    return 0
+  fi
+  if command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then
+    CONTAINER_CLI="podman"
+    return 0
+  fi
+  return 1
+}
+
+# Returns 0 if port is busy (in use), 1 if free.
+is_port_busy() {
+  local port="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$port" <<'PY' >/dev/null 2>&1
+import socket, sys
+
+port = int(sys.argv[1])
+probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+probe.settimeout(0.2)
+try:
+    if probe.connect_ex(("127.0.0.1", port)) == 0:
+        sys.exit(0)
+finally:
+    probe.close()
+
+for host in ("0.0.0.0", "127.0.0.1"):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind((host, port))
+    except OSError:
+        sys.exit(0)
+    finally:
+        sock.close()
+
+sys.exit(1)
+PY
+    return $?
+  elif command -v ss >/dev/null 2>&1; then
+    ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${port}$"
+    return $?
+  elif command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
+    return $?
+  elif command -v nc >/dev/null 2>&1; then
+    nc -z 127.0.0.1 "$port" >/dev/null 2>&1
+    return $?
+  fi
+  return 1
 }
 
 is_port_free() {
-  local port="$1"
-  if command -v python3 >/dev/null 2>&1; then
-    python3 -c "
-import socket, sys
-s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-try:
-    s.bind(('0.0.0.0', int(sys.argv[1])))
-    s.close()
-    sys.exit(0)
-except OSError:
-    sys.exit(1)
-" "$port" 2>/dev/null
-    return $?
-  elif command -v ss >/dev/null 2>&1; then
-    ! ss -ltn | awk '{print $4}' | grep -qE "[:.]${port}$"
-    return $?
-  fi
-  return 0
+  ! is_port_busy "$1"
 }
 
 find_free_port() {
@@ -83,6 +202,17 @@ find_free_port() {
   echo "$start_port"
 }
 
+ensure_state_dir() {
+  mkdir -p "$STATE_DIR"
+  # Ensure UID 1000:1000 inside control-plane can read/write SQLite & state on any host UID.
+  chmod 777 "$STATE_DIR" 2>/dev/null || chmod ugo+rwx "$STATE_DIR" 2>/dev/null || true
+  for f in "$STATE_DIR/pocketshift.db" "$APPS_JSON" "$RUNTIME_ENV"; do
+    if [ -e "$f" ]; then
+      chmod a+rw "$f" 2>/dev/null || true
+    fi
+  done
+}
+
 detect_project_markers() {
   local target_dir="${1:-$SCRIPT_DIR}"
   local found=""
@@ -97,12 +227,17 @@ detect_project_markers() {
 }
 
 detect_state() {
-  mkdir -p "$STATE_DIR"
+  ensure_state_dir
+  detect_compose >/dev/null 2>&1 || true
+
+  local host_os
+  host_os="$(detect_host_os)"
+  local engine_name="${CONTAINER_ENGINE:-docker}"
 
   local env_state="BLANK"
   local active_containers=""
-  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-    active_containers="$(docker ps -q 2>/dev/null || true)"
+  if container_daemon_ok; then
+    active_containers="$("$CONTAINER_CLI" ps -q 2>/dev/null || true)"
   fi
 
   local k8s_reachable=0
@@ -124,14 +259,13 @@ detect_state() {
   fi
 
   local edition="${POCKETSHIFT_EDITION:-$DEFAULT_EDITION}"
-
   local api_port="${POCKETSHIFT_API_PORT:-8080}"
   local prom_port="${POCKETSHIFT_PROM_PORT:-9090}"
   local grafana_port="${POCKETSHIFT_GRAFANA_PORT:-3000}"
 
   # If pocketshift stack is already running, reuse existing ports from runtime.env
   local stack_running=0
-  if command -v docker >/dev/null 2>&1 && docker ps --filter "label=com.docker.compose.project=pocketshift" -q 2>/dev/null | grep -q .; then
+  if container_daemon_ok && "$CONTAINER_CLI" ps --filter "label=com.docker.compose.project=pocketshift" -q 2>/dev/null | grep -q .; then
     stack_running=1
   fi
 
@@ -153,17 +287,22 @@ POCKETSHIFT_ENV_STATE=$env_state
 POCKETSHIFT_API_PORT=$api_port
 POCKETSHIFT_PROM_PORT=$prom_port
 POCKETSHIFT_GRAFANA_PORT=$grafana_port
+POCKETSHIFT_HOST_OS=$host_os
+POCKETSHIFT_CONTAINER_ENGINE=$engine_name
 EOF
+  chmod a+rw "$RUNTIME_ENV" 2>/dev/null || true
 
   export POCKETSHIFT_EDITION="$edition"
   export POCKETSHIFT_ENV_STATE="$env_state"
   export POCKETSHIFT_API_PORT="$api_port"
   export POCKETSHIFT_PROM_PORT="$prom_port"
   export POCKETSHIFT_GRAFANA_PORT="$grafana_port"
+  export POCKETSHIFT_HOST_OS="$host_os"
+  export POCKETSHIFT_CONTAINER_ENGINE="$engine_name"
 }
 
 load_runtime_env() {
-  mkdir -p "$STATE_DIR"
+  ensure_state_dir
   if [ -f "$RUNTIME_ENV" ]; then
     set -a
     # shellcheck disable=SC1090
@@ -175,33 +314,87 @@ load_runtime_env() {
   export POCKETSHIFT_API_PORT="${POCKETSHIFT_API_PORT:-8080}"
   export POCKETSHIFT_PROM_PORT="${POCKETSHIFT_PROM_PORT:-9090}"
   export POCKETSHIFT_GRAFANA_PORT="${POCKETSHIFT_GRAFANA_PORT:-3000}"
+  export POCKETSHIFT_HOST_OS="${POCKETSHIFT_HOST_OS:-$(detect_host_os)}"
+  export POCKETSHIFT_CONTAINER_ENGINE="${POCKETSHIFT_CONTAINER_ENGINE:-docker}"
 }
 
 ensure_apps_json() {
-  mkdir -p "$STATE_DIR"
+  ensure_state_dir
   if [ ! -f "$APPS_JSON" ]; then
     echo "[]" > "$APPS_JSON"
+  fi
+  chmod a+rw "$APPS_JSON" 2>/dev/null || true
+}
+
+post_activity_event() {
+  local category="$1"
+  local level="$2"
+  local title="$3"
+  local details="${4:-}"
+  load_runtime_env
+  if ! command -v curl >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+    return 0
+  fi
+  local api_url="http://localhost:${POCKETSHIFT_API_PORT}"
+  if ! curl -fsS --max-time 1 "${api_url}/healthz" >/dev/null 2>&1; then
+    return 0
+  fi
+  local payload
+  payload="$(python3 -c 'import json,sys; print(json.dumps({"category":sys.argv[1],"level":sys.argv[2],"title":sys.argv[3],"details":sys.argv[4]}))' "$category" "$level" "$title" "$details")"
+  curl -fsS --max-time 2 -X POST -H "Content-Type: application/json" -d "$payload" "${api_url}/api/history/events" >/dev/null 2>&1 || true
+}
+
+get_total_ram_mb() {
+  if [ -r /proc/meminfo ]; then
+    awk '/MemTotal/ {printf "%d", $2/1024}' /proc/meminfo
+  elif command -v sysctl >/dev/null 2>&1; then
+    local bytes
+    bytes="$(sysctl -n hw.memsize 2>/dev/null || echo 0)"
+    if [ "$bytes" -gt 0 ] 2>/dev/null; then
+      echo $((bytes / 1024 / 1024))
+    fi
   fi
 }
 
 cmd_doctor() {
   local failures=0
-  printf "%bPocketShift Doctor%b\n" "$C_BOLD" "$C_RESET"
-  echo "------------------------------------------------------------"
+  local host_os
+  host_os="$(detect_host_os)"
+  local os_detail
+  os_detail="$(detect_os_detail)"
 
-  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-    log_ok "Docker daemon is running ($(docker --version | head -n1))"
+  printf "%bPocketShift v%s Doctor%b\n" "$C_BOLD" "$POCKETSHIFT_VERSION" "$C_RESET"
+  echo "------------------------------------------------------------"
+  log_info "Host OS          : $host_os ($os_detail)"
+
+  if detect_compose; then
+    log_ok "Container engine : $CONTAINER_ENGINE (${COMPOSE_CMD[*]})"
   else
-    log_err "Docker daemon is not reachable."
-    echo "       Fix: Start Docker Desktop or run 'sudo systemctl start docker', and ensure your user is in the 'docker' group."
+    log_err "No supported Compose engine found (checked docker compose, docker-compose, podman compose, podman-compose)."
+    echo "       Fix: Install Docker Desktop / docker-compose-plugin, or Podman with podman-compose."
     failures=$((failures + 1))
   fi
 
-  if detect_compose; then
-    log_ok "Compose plugin available (${COMPOSE_CMD[*]})"
+  if container_daemon_ok; then
+    log_ok "Container daemon : running ($("$CONTAINER_CLI" --version 2>/dev/null | head -n1))"
   else
-    log_err "Docker Compose is missing."
-    echo "       Fix: Install the Docker Compose v2 plugin ('docker-compose-plugin') or standalone 'docker-compose'."
+    log_err "Container daemon is not reachable."
+    case "$host_os" in
+      macos|wsl2)
+        echo "       Fix: Start Docker Desktop (or Podman machine) and wait until it reports ready."
+        ;;
+      *)
+        echo "       Fix: Start Docker ('sudo systemctl start docker') and ensure your user is in the 'docker' group, or start Podman."
+        ;;
+    esac
+    failures=$((failures + 1))
+  fi
+
+  ensure_state_dir
+  if [ -w "$STATE_DIR" ]; then
+    log_ok "State directory  : $STATE_DIR (writable)"
+  else
+    log_err "State directory $STATE_DIR is not writable."
     failures=$((failures + 1))
   fi
 
@@ -209,36 +402,42 @@ cmd_doctor() {
   avail_kb="$(df -Pk "$SCRIPT_DIR" | awk 'NR==2 {print $4}')"
   local avail_gb=$((avail_kb / 1024 / 1024))
   if [ "$avail_kb" -ge 2097152 ]; then
-    log_ok "Disk space OK (~${avail_gb} GB free)"
+    log_ok "Disk space OK    : ~${avail_gb} GB free"
   else
     log_warn "Low disk space (~${avail_kb} KB free). Recommend at least 2 GB for container images."
   fi
 
-  if [ -r /proc/meminfo ]; then
-    local mem_mb
-    mem_mb="$(awk '/MemTotal/ {printf "%d", $2/1024}' /proc/meminfo)"
+  local mem_mb
+  mem_mb="$(get_total_ram_mb || true)"
+  if [ -n "$mem_mb" ] && [ "$mem_mb" -gt 0 ] 2>/dev/null; then
     if [ "$mem_mb" -ge 1500 ]; then
-      log_ok "System RAM OK (${mem_mb} MB total; core stack uses <= 768 MB)"
+      log_ok "System RAM OK    : ${mem_mb} MB total (core stack uses <= 768 MB)"
     else
       log_warn "Low RAM (${mem_mb} MB). Core stack needs ~768 MB; avoid heavy Pro AI profiles simultaneously."
     fi
   fi
 
+  if command -v python3 >/dev/null 2>&1; then
+    log_ok "Python3          : $(python3 --version 2>&1)"
+  else
+    log_warn "python3 not found on host; falling back to ss/lsof/nc for port checks."
+  fi
+
   if command -v kubectl >/dev/null 2>&1; then
     if kubectl cluster-info --request-timeout=2s >/dev/null 2>&1; then
-      log_ok "kubectl installed and cluster reachable"
+      log_ok "kubectl          : installed and cluster reachable"
     else
-      log_info "kubectl installed (optional; no active cluster context currently reachable)"
+      log_info "kubectl          : installed (optional; no active cluster context reachable)"
     fi
   else
-    log_info "kubectl not installed (optional; only needed for live Kubernetes inspection)"
+    log_info "kubectl          : not installed (optional; only needed for live Kubernetes inspection)"
   fi
 
   for p in 8080 9090 3000; do
     if is_port_free "$p"; then
-      log_ok "Host port $p is free"
+      log_ok "Host port $p   : free"
     else
-      log_warn "Host port $p is currently in use (PocketShift 'up' will auto-select the next free port)"
+      log_warn "Host port $p   : in use (PocketShift 'up' will auto-select the next free port)"
     fi
   done
 
@@ -252,17 +451,18 @@ cmd_doctor() {
 
 cmd_up() {
   if ! detect_compose; then
-    log_err "Docker Compose not found. Run './pocketshift doctor' for setup instructions."
+    log_err "No supported Compose engine found. Run './pocketshift doctor' for setup instructions."
     return 1
   fi
-  if ! docker info >/dev/null 2>&1; then
-    log_err "Docker daemon is not running. Run './pocketshift doctor' for fixes."
+  if ! container_daemon_ok; then
+    log_err "Container daemon is not running. Run './pocketshift doctor' for fixes."
     return 1
   fi
 
   detect_state
   ensure_apps_json
 
+  log_info "Host OS: $POCKETSHIFT_HOST_OS | Engine: $POCKETSHIFT_CONTAINER_ENGINE"
   log_info "Detected workspace state: $POCKETSHIFT_ENV_STATE (Edition: $POCKETSHIFT_EDITION)"
   log_info "Starting core stack (control-plane, prometheus, grafana) on ports API=$POCKETSHIFT_API_PORT, Prom=$POCKETSHIFT_PROM_PORT, Grafana=$POCKETSHIFT_GRAFANA_PORT..."
 
@@ -275,8 +475,10 @@ cmd_up() {
   while [ "$attempts" -lt "$max_attempts" ]; do
     if curl -fsS "$url" >/dev/null 2>&1; then
       echo ""
-      log_ok "PocketShift Control Plane is healthy!"
+      log_ok "PocketShift v${POCKETSHIFT_VERSION} Control Plane is healthy!"
       echo ""
+      echo "  Host OS           : $POCKETSHIFT_HOST_OS"
+      echo "  Container Engine  : $POCKETSHIFT_CONTAINER_ENGINE"
       echo "  Environment State : $POCKETSHIFT_ENV_STATE"
       echo "  Edition           : $POCKETSHIFT_EDITION"
       echo "  Web Console       : http://localhost:${POCKETSHIFT_API_PORT}/console"
@@ -301,10 +503,11 @@ register_app_record() {
   local mode="$2"
   local stack="$3"
   local path="$4"
+  local port="${5:-}"
   ensure_apps_json
-  python3 - "$APPS_JSON" "$name" "$mode" "$stack" "$path" <<'PY'
+  python3 - "$APPS_JSON" "$name" "$mode" "$stack" "$path" "$port" <<'PY'
 import json, sys, datetime
-apps_file, name, mode, stack, path = sys.argv[1:6]
+apps_file, name, mode, stack, path, raw_port = sys.argv[1:7]
 with open(apps_file, "r", encoding="utf-8") as f:
     try:
         data = json.load(f)
@@ -315,6 +518,8 @@ record = {
     "mode": mode,
     "stack": stack,
     "path": path,
+    "port": int(raw_port) if raw_port.isdigit() else None,
+    "status": "registered",
     "registered_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
 }
 data = [d for d in data if d.get("name") != name]
@@ -322,6 +527,7 @@ data.append(record)
 with open(apps_file, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2)
 PY
+  chmod a+rw "$APPS_JSON" 2>/dev/null || true
 }
 
 cmd_new_app() {
@@ -390,7 +596,8 @@ docker build -t pocketshift-sample:local .pocketshift/sample-app
 docker run --rm -p 8088:8088 pocketshift-sample:local
 ```
 MD
-    register_app_record "pocketshift-sample-app" "BLANK" "python-http" ".pocketshift/sample-app"
+    register_app_record "pocketshift-sample-app" "BLANK" "python-http" ".pocketshift/sample-app" "8088"
+    post_activity_event "new-app" "info" "Scaffolded sample app 'pocketshift-sample-app'" "mode=BLANK, path=.pocketshift/sample-app"
     log_ok "Scaffolded sample Python HTTP app in .pocketshift/sample-app/ and registered in .pocketshift/apps.json"
     echo "Run it with: python3 .pocketshift/sample-app/app.py"
   else
@@ -443,7 +650,10 @@ EOF
 3. Or build sandboxed container:
    \`docker build -f .pocketshift/detected-app/Dockerfile.blueprint -t pocketshift-detected:local .\`
 EOF
-    register_app_record "$(basename "$abs_target")" "EXISTING_PROJECT" "$markers" ".pocketshift/detected-app"
+    local app_name
+    app_name="$(basename "$abs_target")"
+    register_app_record "$app_name" "EXISTING_PROJECT" "$markers" ".pocketshift/detected-app" ""
+    post_activity_event "new-app" "info" "Generated read-only blueprint for '$app_name'" "stack=$markers, path=.pocketshift/detected-app"
     log_ok "Read-only inspection complete (stack: $markers). Zero user files modified."
     echo "Blueprint written to: .pocketshift/detected-app/"
     echo "Suggested command   : $local_hint"
@@ -510,9 +720,10 @@ cmd_catalog() {
         echo "  Checkout: $PRO_CHECKOUT_URL"
         return 1
       fi
-      detect_compose || { log_err "Docker Compose not found."; return 1; }
+      detect_compose || { log_err "No supported Compose engine found."; return 1; }
       log_info "Installing on-demand service '$svc'..."
       "${COMPOSE_CMD[@]}" -p pocketshift --env-file "$RUNTIME_ENV" --profile "$svc" up -d "$svc"
+      post_activity_event "catalog" "info" "Installed catalog service '$svc'" "action=install, service=$svc"
       log_ok "Service '$svc' started."
       ;;
     remove)
@@ -521,10 +732,11 @@ cmd_catalog() {
         log_err "Unknown or missing service. Choose from: ${ALL_PROFILES[*]}"
         return 1
       fi
-      detect_compose || { log_err "Docker Compose not found."; return 1; }
+      detect_compose || { log_err "No supported Compose engine found."; return 1; }
       log_info "Removing on-demand service '$svc' (data volumes preserved)..."
       "${COMPOSE_CMD[@]}" -p pocketshift --env-file "$RUNTIME_ENV" --profile "$svc" stop "$svc" || true
       "${COMPOSE_CMD[@]}" -p pocketshift --env-file "$RUNTIME_ENV" --profile "$svc" rm -f "$svc" || true
+      post_activity_event "catalog" "info" "Removed catalog service '$svc'" "action=remove, service=$svc"
       log_ok "Service '$svc' stopped and removed (0 RAM)."
       ;;
     *)
@@ -555,7 +767,7 @@ md = data.get("markdown_report", "")
 with open(report_path, "w", encoding="utf-8") as f:
     f.write(md)
 
-print(f"Security & Reliability Audit Score: {data.get('score', 100)}/100")
+print(f"Security & Reliability Audit #{data.get('audit_id', '-')} Score: {data.get('score', 100)}/100")
 print(f"Totals -> HIGH: {summary.get('HIGH', 0)}, MEDIUM: {summary.get('MEDIUM', 0)}, LOW: {summary.get('LOW', 0)}")
 print("-" * 72)
 if not findings:
@@ -568,6 +780,84 @@ else:
 print("-" * 72)
 print(f"Saved full Markdown report to {report_path}")
 PY
+}
+
+cmd_history() {
+  load_runtime_env
+  local base_url="http://localhost:${POCKETSHIFT_API_PORT}"
+  local audits_json diag_json
+  if ! audits_json="$(curl -fsS "${base_url}/api/history/audits?limit=10")"; then
+    log_err "Failed to query ${base_url}/api/history/audits. Is PocketShift running? Try './pocketshift up'."
+    return 1
+  fi
+  if ! diag_json="$(curl -fsS "${base_url}/api/history/diagnoses?limit=10")"; then
+    log_err "Failed to query ${base_url}/api/history/diagnoses."
+    return 1
+  fi
+
+  python3 - "$audits_json" "$diag_json" <<'PY'
+import json, sys
+
+audits = json.loads(sys.argv[1])
+diags = json.loads(sys.argv[2])
+
+print("Recent Persisted Audits (SQLite):")
+print("-" * 72)
+audit_items = audits.get("items", [])
+if not audit_items:
+    print("  No audits recorded yet. Run './pocketshift audit'.")
+else:
+    for item in audit_items:
+        print(
+            f"  #{item['id']} | {item['created_at']} | Score: {item['score']}/100 "
+            f"| H:{item['high_count']} M:{item['medium_count']} L:{item['low_count']} "
+            f"| Files:{item['scanned_files']}"
+        )
+
+print("\nRecent Persisted Diagnoses (SQLite):")
+print("-" * 72)
+diag_items = diags.get("items", [])
+if not diag_items:
+    print("  No diagnoses recorded yet. Run './pocketshift demo'.")
+else:
+    for item in diag_items:
+        print(
+            f"  #{item['id']} | {item['created_at']} | {item['scenario']} "
+            f"| Severity:{item['severity']} | Source:{item['source']}"
+        )
+PY
+}
+
+cmd_export_audit() {
+  load_runtime_env
+  ensure_state_dir
+  local base_url="http://localhost:${POCKETSHIFT_API_PORT}"
+  local audits_json
+  if ! audits_json="$(curl -fsS "${base_url}/api/history/audits?limit=1")"; then
+    log_err "Failed to query ${base_url}/api/history/audits. Is PocketShift running? Try './pocketshift up'."
+    return 1
+  fi
+
+  local latest_id
+  latest_id="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); items=d.get("items",[]); print(items[0]["id"] if items else "")' "$audits_json")"
+
+  if [ -z "$latest_id" ]; then
+    log_info "No persisted audit found yet; running a workspace audit first..."
+    local audit_resp
+    if ! audit_resp="$(curl -fsS -X POST "${base_url}/api/audit")"; then
+      log_err "Failed to run audit at ${base_url}/api/audit."
+      return 1
+    fi
+    latest_id="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("audit_id",""))' "$audit_resp")"
+  fi
+
+  local out_file="$STATE_DIR/pocketshift-audit-${latest_id}.md"
+  if ! curl -fsS "${base_url}/api/exports/audit/${latest_id}?format=markdown" -o "$out_file"; then
+    log_err "Failed to download Markdown audit report #${latest_id}."
+    return 1
+  fi
+  cp "$out_file" "$STATE_DIR/audit-report.md"
+  log_ok "Exported latest Markdown audit report (#${latest_id}) to $out_file"
 }
 
 cmd_demo() {
@@ -605,8 +895,16 @@ PY
 
 cmd_status() {
   load_runtime_env
-  printf "%bPocketShift Status%b\n" "$C_BOLD" "$C_RESET"
+  detect_compose >/dev/null 2>&1 || true
+  local host_os
+  host_os="$(detect_host_os)"
+  local os_detail
+  os_detail="$(detect_os_detail)"
+
+  printf "%bPocketShift v%s Status%b\n" "$C_BOLD" "$POCKETSHIFT_VERSION" "$C_RESET"
   echo "------------------------------------------------------------------------"
+  echo "  Host OS : $host_os ($os_detail)"
+  echo "  Engine  : ${CONTAINER_ENGINE:-none detected}"
   echo "  State   : $POCKETSHIFT_ENV_STATE"
   echo "  Edition : $POCKETSHIFT_EDITION"
   echo "  Console : http://localhost:${POCKETSHIFT_API_PORT}/console"
@@ -614,22 +912,22 @@ cmd_status() {
   echo "  Grafana : http://localhost:${POCKETSHIFT_GRAFANA_PORT}"
   echo ""
 
-  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  if container_daemon_ok; then
     local ps_ids
-    ps_ids="$(docker ps --filter "label=com.docker.compose.project=pocketshift" -q 2>/dev/null || true)"
+    ps_ids="$("$CONTAINER_CLI" ps --filter "label=com.docker.compose.project=pocketshift" -q 2>/dev/null || true)"
     if [ -n "$ps_ids" ]; then
       echo "PocketShift Container RAM Usage:"
-      docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}" $ps_ids
+      "$CONTAINER_CLI" stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}" $ps_ids
     else
       echo "No PocketShift containers currently running."
     fi
 
     echo ""
     local unhealthy
-    unhealthy="$(docker ps -a --filter "status=restarting" --filter "health=unhealthy" --format "{{.Names}} ({{.Status}})" 2>/dev/null || true)"
+    unhealthy="$("$CONTAINER_CLI" ps -a --filter "status=restarting" --filter "health=unhealthy" --format "{{.Names}} ({{.Status}})" 2>/dev/null || true)"
     local exited
-    exited="$(docker ps -a --filter "status=exited" --format "{{.Names}} ({{.Status}})" 2>/dev/null | head -n 10 || true)"
-    echo "Host Docker Health Summary (Read-Only):"
+    exited="$("$CONTAINER_CLI" ps -a --filter "status=exited" --format "{{.Names}} ({{.Status}})" 2>/dev/null | head -n 10 || true)"
+    echo "Host Container Health Summary (Read-Only):"
     if [ -n "$unhealthy" ] || [ -n "$exited" ]; then
       [ -n "$unhealthy" ] && echo "$unhealthy" | sed 's/^/  [UNHEALTHY] /'
       [ -n "$exited" ] && echo "$exited" | sed 's/^/  [EXITED]    /'
@@ -637,7 +935,7 @@ cmd_status() {
       echo "  All host containers look healthy."
     fi
   else
-    log_warn "Docker daemon unreachable; skipping live container stats."
+    log_warn "Container daemon unreachable; skipping live container stats."
   fi
 
   if command -v kubectl >/dev/null 2>&1 && kubectl cluster-info --request-timeout=2s >/dev/null 2>&1; then
@@ -649,7 +947,7 @@ cmd_status() {
 
 cmd_down() {
   load_runtime_env
-  detect_compose || { log_err "Docker Compose not found."; return 1; }
+  detect_compose || { log_err "No supported Compose engine found."; return 1; }
   local profile_args=()
   for p in "${ALL_PROFILES[@]}"; do
     profile_args+=(--profile "$p")
@@ -661,20 +959,22 @@ cmd_down() {
 
 usage() {
   cat <<'EOF'
-PocketShift v1.0.0 - Local Cloud, DevOps & AI Workbench
+PocketShift v2.0.0 - Local Cloud, DevOps & AI Workbench
 
 Usage: ./pocketshift <command> [args]
 
 Commands:
-  doctor                      Verify Docker, Compose, RAM, disk, kubectl, and ports
+  doctor                      Verify OS, container engine, Compose, RAM, disk, kubectl, and ports
   up                          Detect state, pick free ports, start core stack
   new-app [path]              Scaffold sample app (BLANK) or non-destructive blueprint (EXISTING_PROJECT)
   catalog list                Show 7 on-demand services and edition access
   catalog install <service>   Start an on-demand catalog profile
   catalog remove <service>    Stop & remove an on-demand catalog profile (keeps volume)
   audit                       Run static security & reliability scan -> .pocketshift/audit-report.md
+  history                     Show recent persisted audits & incident diagnoses from SQLite
+  export-audit                Download the latest Markdown audit report into .pocketshift/
   demo                        Run 4 failure simulations against /api/diagnose
-  status                      Show URLs, container RAM stats, and read-only host alerts
+  status                      Show OS, engine, URLs, container RAM stats, and read-only host alerts
   down                        Stop & remove PocketShift containers (preserves volumes)
 EOF
 }
@@ -683,14 +983,16 @@ main() {
   local cmd="${1:-help}"
   shift || true
   case "$cmd" in
-    doctor)  cmd_doctor "$@" ;;
-    up)      cmd_up "$@" ;;
-    new-app) cmd_new_app "$@" ;;
-    catalog) cmd_catalog "$@" ;;
-    audit)   cmd_audit "$@" ;;
-    demo)    cmd_demo "$@" ;;
-    status)  cmd_status "$@" ;;
-    down)    cmd_down "$@" ;;
+    doctor)       cmd_doctor "$@" ;;
+    up)           cmd_up "$@" ;;
+    new-app)      cmd_new_app "$@" ;;
+    catalog)      cmd_catalog "$@" ;;
+    audit)        cmd_audit "$@" ;;
+    history)      cmd_history "$@" ;;
+    export-audit) cmd_export_audit "$@" ;;
+    demo)         cmd_demo "$@" ;;
+    status)       cmd_status "$@" ;;
+    down)         cmd_down "$@" ;;
     help|-h|--help) usage ;;
     *)
       log_err "Unknown command: $cmd"

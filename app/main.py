@@ -1,29 +1,43 @@
-"""PocketShift v1.0.0 FastAPI Control Plane."""
+"""PocketShift v2.0.0 FastAPI Control Plane."""
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 import json
 import os
 from pathlib import Path
-from typing import Any
+import platform
+import time
+from typing import Any, AsyncIterator, Literal
 
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, PlainTextResponse
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import auditor
 import catalog
+import db
 import diagnostics
+import models
+import workspace
 
 
+VERSION = "2.0.0"
 APP_DIR = Path(__file__).resolve().parent
 CONSOLE_PATH = APP_DIR / "console.html"
+START_MONOTONIC = time.monotonic()
 
-app = FastAPI(
-    title="PocketShift Control Plane",
-    version="1.0.0",
-    description="Lightweight, zero-cost, OpenShift-inspired Local Cloud, DevOps & AI Workbench.",
-)
+OPENAPI_TAGS = [
+    {"name": "System", "description": "Health, metrics, system info, database status, and workspace summary."},
+    {"name": "Topology", "description": "Live infrastructure and registered app topology graph."},
+    {"name": "Catalog", "description": "On-demand zero-idle-RAM service catalog."},
+    {"name": "Audit", "description": "Read-only static security and reliability scanning."},
+    {"name": "Diagnostics", "description": "Deterministic incident RCA and optional local Ollama enrichment."},
+    {"name": "History", "description": "Persisted audit runs, diagnoses, activity timeline, and SSE stream."},
+    {"name": "Exports", "description": "Downloadable Markdown and JSON audit reports and RCA runbooks."},
+]
 
 _METRICS_STATE: dict[str, Any] = {
     "http_requests_total": 0,
@@ -31,28 +45,6 @@ _METRICS_STATE: dict[str, Any] = {
     "last_audit_score": 100,
     "last_audit_summary": {"HIGH": 0, "MEDIUM": 0, "LOW": 0},
 }
-
-
-class DiagnoseRequest(BaseModel):
-    scenario: str | None = None
-    logs: str | None = None
-
-
-def _state_dir() -> Path:
-    if Path("/state").exists():
-        return Path("/state")
-    return Path(".pocketshift")
-
-
-def _load_registered_apps() -> list[dict[str, Any]]:
-    apps_file = _state_dir() / "apps.json"
-    if not apps_file.exists():
-        return []
-    try:
-        data = json.loads(apps_file.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
 
 
 def _edition() -> str:
@@ -71,27 +63,134 @@ def _ports() -> dict[str, int]:
     }
 
 
+def _urls(ports: dict[str, int]) -> dict[str, str]:
+    return {
+        "console": f"http://localhost:{ports['api']}/console",
+        "docs": f"http://localhost:{ports['api']}/docs",
+        "prometheus": f"http://localhost:{ports['prometheus']}",
+        "grafana": f"http://localhost:{ports['grafana']}",
+    }
+
+
+def _uptime_seconds() -> float:
+    return round(max(0.0, time.monotonic() - START_MONOTONIC), 2)
+
+
+def _runtime_metadata() -> dict[str, Any]:
+    return {
+        "os": platform.system().lower(),
+        "os_release": platform.release(),
+        "arch": platform.machine(),
+        "python_version": platform.python_version(),
+        "containerized": Path("/.dockerenv").exists() or Path("/state").exists(),
+        "host_os": os.environ.get("POCKETSHIFT_HOST_OS", platform.system().lower()),
+        "container_engine": os.environ.get("POCKETSHIFT_CONTAINER_ENGINE", "docker"),
+    }
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    if db.init_db():
+        db.sync_apps_from_json()
+        latest = db.get_latest_audit_run()
+        if latest is not None:
+            _METRICS_STATE["last_audit_score"] = latest["score"]
+            _METRICS_STATE["last_audit_summary"] = latest["summary"]
+        db.record_event(
+            category="up",
+            title=f"PocketShift v{VERSION} Control Plane started",
+            details=f"edition={_edition()}, env_state={_env_state()}",
+            level="info",
+        )
+    yield
+
+
+app = FastAPI(
+    title="PocketShift Control Plane",
+    version=VERSION,
+    description="Lightweight, zero-cost, OpenShift-inspired Local Cloud, DevOps & AI Workbench.",
+    openapi_tags=OPENAPI_TAGS,
+    lifespan=lifespan,
+)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    code_map = {
+        400: "BAD_REQUEST",
+        404: "NOT_FOUND",
+        405: "METHOD_NOT_ALLOWED",
+        422: "VALIDATION_ERROR",
+    }
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": {
+                "code": code_map.get(exc.status_code, f"HTTP_{exc.status_code}"),
+                "message": str(exc.detail),
+                "status": exc.status_code,
+            }
+        },
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": {
+                "code": "VALIDATION_ERROR",
+                "message": "Request validation failed.",
+                "status": 422,
+                "details": exc.errors(),
+            }
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": "An unexpected internal control plane error occurred.",
+                "status": 500,
+            }
+        },
+    )
+
+
 @app.middleware("http")
-async def count_requests(request, call_next):
+async def count_requests(request: Request, call_next: Any) -> Response:
     _METRICS_STATE["http_requests_total"] += 1
     return await call_next(request)
 
 
-@app.get("/healthz")
+@app.get("/healthz", response_model=models.HealthResponse, tags=["System"])
 async def healthz() -> dict[str, Any]:
+    db_status = db.get_db_status()
     return {
         "status": "ok",
-        "version": "1.0.0",
+        "version": VERSION,
         "edition": _edition(),
         "env_state": _env_state(),
+        "db_healthy": db_status["healthy"],
     }
 
 
-@app.get("/metrics", response_class=PlainTextResponse)
+@app.get("/metrics", response_class=PlainTextResponse, tags=["System"])
 async def metrics() -> PlainTextResponse:
     cat = catalog.get_catalog_status(_edition())
-    apps = _load_registered_apps()
-    summary = _METRICS_STATE["last_audit_summary"]
+    apps = db.list_apps()
+    db_status = db.get_db_status()
+    counts = db_status["counts"]
+    latest_audit = db.get_latest_audit_run()
+
+    audit_score = latest_audit["score"] if latest_audit is not None else _METRICS_STATE["last_audit_score"]
+    summary = latest_audit["summary"] if latest_audit is not None else _METRICS_STATE["last_audit_summary"]
 
     lines = [
         "# HELP pocketshift_up Control plane health status (1 = up).",
@@ -100,7 +199,7 @@ async def metrics() -> PlainTextResponse:
         "# HELP pocketshift_http_requests_total Total HTTP requests handled by the control plane.",
         "# TYPE pocketshift_http_requests_total counter",
         f"pocketshift_http_requests_total {_METRICS_STATE['http_requests_total']}",
-        "# HELP pocketshift_diagnose_requests_total Total incident diagnosis requests.",
+        "# HELP pocketshift_diagnose_requests_total Total incident diagnosis requests in current process.",
         "# TYPE pocketshift_diagnose_requests_total counter",
         f"pocketshift_diagnose_requests_total {_METRICS_STATE['diagnose_requests_total']}",
         "# HELP pocketshift_catalog_services_total Total catalog services available.",
@@ -114,12 +213,30 @@ async def metrics() -> PlainTextResponse:
         f"pocketshift_apps_registered_total {len(apps)}",
         "# HELP pocketshift_audit_score Latest static security & reliability audit score (0-100).",
         "# TYPE pocketshift_audit_score gauge",
-        f"pocketshift_audit_score {_METRICS_STATE['last_audit_score']}",
+        f"pocketshift_audit_score {audit_score}",
         "# HELP pocketshift_audit_findings_total Latest audit findings by severity.",
         "# TYPE pocketshift_audit_findings_total gauge",
         f'pocketshift_audit_findings_total{{severity="HIGH"}} {summary.get("HIGH", 0)}',
         f'pocketshift_audit_findings_total{{severity="MEDIUM"}} {summary.get("MEDIUM", 0)}',
         f'pocketshift_audit_findings_total{{severity="LOW"}} {summary.get("LOW", 0)}',
+        "# HELP pocketshift_persisted_audit_score Latest persisted SQLite audit score (0-100).",
+        "# TYPE pocketshift_persisted_audit_score gauge",
+        f"pocketshift_persisted_audit_score {audit_score}",
+        "# HELP pocketshift_audits_total Total persisted workspace audit runs.",
+        "# TYPE pocketshift_audits_total counter",
+        f"pocketshift_audits_total {counts.get('audit_runs', 0)}",
+        "# HELP pocketshift_diagnoses_total Total persisted incident diagnoses.",
+        "# TYPE pocketshift_diagnoses_total counter",
+        f"pocketshift_diagnoses_total {counts.get('diagnoses', 0)}",
+        "# HELP pocketshift_apps_persisted_total Total apps persisted in SQLite.",
+        "# TYPE pocketshift_apps_persisted_total gauge",
+        f"pocketshift_apps_persisted_total {counts.get('apps', 0)}",
+        "# HELP pocketshift_activity_events_total Total persisted activity events.",
+        "# TYPE pocketshift_activity_events_total counter",
+        f"pocketshift_activity_events_total {counts.get('activity_events', 0)}",
+        "# HELP pocketshift_db_healthy SQLite database health status (1 = healthy).",
+        "# TYPE pocketshift_db_healthy gauge",
+        f"pocketshift_db_healthy {1 if db_status['healthy'] else 0}",
     ]
     return PlainTextResponse(
         "\n".join(lines) + "\n",
@@ -127,34 +244,64 @@ async def metrics() -> PlainTextResponse:
     )
 
 
-@app.get("/api/overview")
+@app.get("/api/overview", response_model=models.OverviewResponse, tags=["System"])
 async def api_overview() -> dict[str, Any]:
     ports = _ports()
-    apps = _load_registered_apps()
+    apps = db.list_apps()
     cat = catalog.get_catalog_status(_edition())
+    db_status = db.get_db_status()
+    latest_audit = db.get_latest_audit_run()
+    audit_score = latest_audit["score"] if latest_audit is not None else _METRICS_STATE["last_audit_score"]
+
     return {
-        "version": "1.0.0",
+        "version": VERSION,
         "edition": _edition(),
         "env_state": _env_state(),
         "ports": ports,
-        "urls": {
-            "console": f"http://localhost:{ports['api']}/console",
-            "prometheus": f"http://localhost:{ports['prometheus']}",
-            "grafana": f"http://localhost:{ports['grafana']}",
-        },
+        "urls": _urls(ports),
         "apps": apps,
         "catalog_summary": {
             "total": cat["total"],
             "running": cat["running_count"],
         },
-        "audit_score": _METRICS_STATE["last_audit_score"],
+        "audit_score": audit_score,
+        "uptime_seconds": _uptime_seconds(),
+        "db": db_status,
     }
 
 
-@app.get("/api/topology")
+@app.get("/api/system/info", response_model=models.SystemInfoResponse, tags=["System"])
+async def api_system_info() -> dict[str, Any]:
+    ports = _ports()
+    db.sync_apps_from_json()
+    db_status = db.get_db_status()
+    return {
+        "version": VERSION,
+        "edition": _edition(),
+        "env_state": _env_state(),
+        "runtime": _runtime_metadata(),
+        "db": db_status,
+        "totals": db_status["counts"],
+        "uptime_seconds": _uptime_seconds(),
+        "urls": _urls(ports),
+    }
+
+
+@app.get("/api/system/db", response_model=models.DbStatusResponse, tags=["System"])
+async def api_system_db() -> dict[str, Any]:
+    db.sync_apps_from_json()
+    return db.get_db_status()
+
+
+@app.get("/api/workspace/summary", response_model=models.WorkspaceSummaryResponse, tags=["System"])
+async def api_workspace_summary() -> dict[str, Any]:
+    return workspace.summarize_workspace()
+
+
+@app.get("/api/topology", response_model=models.TopologyResponse, tags=["Topology"])
 async def api_topology() -> dict[str, Any]:
     cat = catalog.get_catalog_status(_edition())
-    apps = _load_registered_apps()
+    apps = db.list_apps()
 
     nodes: list[dict[str, Any]] = [
         {
@@ -219,23 +366,197 @@ async def api_topology() -> dict[str, Any]:
     return {"nodes": nodes, "edges": edges}
 
 
-@app.get("/api/catalog")
+@app.get("/api/catalog", response_model=models.CatalogResponse, tags=["Catalog"])
 async def api_catalog() -> dict[str, Any]:
     return catalog.get_catalog_status(_edition())
 
 
-@app.get("/api/audit")
-async def api_audit() -> dict[str, Any]:
+def _run_and_persist_audit() -> dict[str, Any]:
     result = auditor.scan_workspace()
     _METRICS_STATE["last_audit_score"] = result["score"]
     _METRICS_STATE["last_audit_summary"] = result["summary"]
-    return result
+    audit_id, created_at = db.save_audit_run(_env_state(), result)
+    return {
+        "audit_id": audit_id,
+        "created_at": created_at,
+        **result,
+    }
 
 
-@app.post("/api/diagnose")
-async def api_diagnose(req: DiagnoseRequest) -> dict[str, Any]:
+@app.get("/api/audit", response_model=models.AuditResponse, tags=["Audit"])
+async def api_audit_get() -> dict[str, Any]:
+    return _run_and_persist_audit()
+
+
+@app.post("/api/audit", response_model=models.AuditResponse, tags=["Audit"])
+async def api_audit_post() -> dict[str, Any]:
+    return _run_and_persist_audit()
+
+
+@app.post("/api/diagnose", response_model=models.DiagnoseResponse, tags=["Diagnostics"])
+async def api_diagnose(req: models.DiagnoseRequest) -> dict[str, Any]:
     _METRICS_STATE["diagnose_requests_total"] += 1
-    return await diagnostics.diagnose_incident(scenario=req.scenario, logs=req.logs)
+    result = await diagnostics.diagnose_incident(scenario=req.scenario, logs=req.logs)
+    has_scenario = bool((req.scenario or "").strip())
+    has_logs = bool((req.logs or "").strip())
+    if has_scenario and has_logs:
+        source = "scenario+logs"
+    elif has_logs:
+        source = "logs"
+    elif has_scenario:
+        source = "scenario"
+    else:
+        source = "default"
+    diag_id, created_at = db.save_diagnosis(source, result)
+    return {
+        "diagnosis_id": diag_id,
+        "created_at": created_at,
+        **result,
+    }
+
+
+@app.get("/api/history/audits", response_model=models.AuditHistoryListResponse, tags=["History"])
+async def api_history_audits(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+    items, total = db.list_audit_runs(limit=limit)
+    return {"items": items, "total": total, "limit": limit}
+
+
+@app.get("/api/history/audits/{audit_id}", response_model=models.AuditHistoryDetailResponse, tags=["History"])
+async def api_history_audit_detail(audit_id: int) -> dict[str, Any]:
+    row = db.get_audit_run(audit_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Audit run {audit_id} not found.")
+    return row
+
+
+@app.get("/api/history/diagnoses", response_model=models.DiagnosisHistoryListResponse, tags=["History"])
+async def api_history_diagnoses(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+    items, total = db.list_diagnoses(limit=limit)
+    return {"items": items, "total": total, "limit": limit}
+
+
+@app.get("/api/history/events", response_model=models.ActivityEventListResponse, tags=["History"])
+async def api_history_events(
+    limit: int = Query(default=50, ge=1, le=200),
+    category: str | None = Query(default=None),
+) -> dict[str, Any]:
+    db.sync_apps_from_json()
+    items, total, latest_id = db.list_events(limit=limit, category=category)
+    return {"items": items, "total": total, "limit": limit, "latest_id": latest_id}
+
+
+@app.post("/api/history/events", response_model=models.ActivityEventItem, tags=["History"])
+async def api_history_events_create(req: models.ActivityEventCreateRequest) -> dict[str, Any]:
+    event_id = db.record_event(
+        category=req.category,
+        title=req.title,
+        details=req.details,
+        level=req.level,
+    )
+    items, _total, _latest = db.list_events(limit=1)
+    for item in items:
+        if item["id"] == event_id:
+            return item
+    return {
+        "id": event_id,
+        "created_at": db.utcnow_iso(),
+        "category": req.category,
+        "level": req.level,
+        "title": req.title,
+        "details": req.details,
+    }
+
+
+@app.get("/api/events/stream", tags=["History"])
+async def api_events_stream(request: Request) -> StreamingResponse:
+    async def event_generator() -> AsyncIterator[str]:
+        last_sent_id = -1
+        last_heartbeat = 0.0
+        while True:
+            if await request.is_disconnected():
+                break
+            now = time.monotonic()
+            snapshot = db.get_latest_event_snapshot()
+            latest_id = snapshot["latest_event_id"]
+
+            if latest_id != last_sent_id and last_sent_id != -1:
+                payload = json.dumps({"type": "activity", **snapshot, "ts": db.utcnow_iso()})
+                yield f"event: activity\ndata: {payload}\n\n"
+                last_sent_id = latest_id
+                last_heartbeat = now
+            elif last_sent_id == -1 or (now - last_heartbeat) >= 5.0:
+                last_sent_id = latest_id
+                last_heartbeat = now
+                payload = json.dumps({"type": "heartbeat", **snapshot, "ts": db.utcnow_iso()})
+                yield f"event: heartbeat\ndata: {payload}\n\n"
+
+            await asyncio.sleep(1.0)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+def _export_audit_response(row: dict[str, Any], fmt: Literal["markdown", "json"]) -> Response:
+    audit_id = row["id"]
+    if fmt == "json":
+        content = json.dumps(row, indent=2)
+        return Response(
+            content=content,
+            media_type="application/json; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="pocketshift-audit-{audit_id}.json"'},
+        )
+    return Response(
+        content=row["markdown_report"],
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="pocketshift-audit-{audit_id}.md"'},
+    )
+
+
+@app.get("/api/exports/audit/latest", tags=["Exports"])
+async def api_export_audit_latest(format: Literal["markdown", "json"] = Query(default="markdown")) -> Response:
+    row = db.get_latest_audit_run()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No persisted audit runs found.")
+    return _export_audit_response(row, format)
+
+
+@app.get("/api/exports/audit/{audit_id}", tags=["Exports"])
+async def api_export_audit(
+    audit_id: int,
+    format: Literal["markdown", "json"] = Query(default="markdown"),
+) -> Response:
+    row = db.get_audit_run(audit_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Audit run {audit_id} not found.")
+    return _export_audit_response(row, format)
+
+
+@app.get("/api/exports/diagnosis/{diagnosis_id}", tags=["Exports"])
+async def api_export_diagnosis(
+    diagnosis_id: int,
+    format: Literal["markdown", "json"] = Query(default="markdown"),
+) -> Response:
+    row = db.get_diagnosis(diagnosis_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Diagnosis {diagnosis_id} not found.")
+    if format == "json":
+        return Response(
+            content=json.dumps(row, indent=2),
+            media_type="application/json; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="pocketshift-diagnosis-{diagnosis_id}.json"'},
+        )
+    return Response(
+        content=row["markdown_runbook"],
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="pocketshift-diagnosis-{diagnosis_id}.md"'},
+    )
 
 
 def _render_console() -> HTMLResponse:
@@ -244,11 +565,11 @@ def _render_console() -> HTMLResponse:
     return HTMLResponse("<h1>PocketShift Console Missing</h1>", status_code=500)
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse, tags=["System"])
 async def root_console() -> HTMLResponse:
     return _render_console()
 
 
-@app.get("/console", response_class=HTMLResponse)
+@app.get("/console", response_class=HTMLResponse, tags=["System"])
 async def console_page() -> HTMLResponse:
     return _render_console()

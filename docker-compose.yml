@@ -18,7 +18,7 @@ services:
     build:
       context: ./app
       dockerfile: Dockerfile
-    image: pocketshift/control-plane:1.0.0
+    image: pocketshift/control-plane:2.0.0
     user: "1000:1000"
     mem_limit: 256m
     restart: unless-stopped
@@ -30,6 +30,9 @@ services:
       - POCKETSHIFT_API_PORT=${POCKETSHIFT_API_PORT:-8080}
       - POCKETSHIFT_PROM_PORT=${POCKETSHIFT_PROM_PORT:-9090}
       - POCKETSHIFT_GRAFANA_PORT=${POCKETSHIFT_GRAFANA_PORT:-3000}
+      - POCKETSHIFT_DB_URL=${POCKETSHIFT_DB_URL:-}
+      - POCKETSHIFT_HOST_OS=${POCKETSHIFT_HOST_OS:-linux}
+      - POCKETSHIFT_CONTAINER_ENGINE=${POCKETSHIFT_CONTAINER_ENGINE:-docker}
       - OLLAMA_URL=${OLLAMA_URL:-http://ollama-ai:11434}
       - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2:1b}
     volumes:
