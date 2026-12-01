@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PocketShift Web Console</title>
+  <style>
+    :root {
+      --bg: #0c1017;
+      --surface: #151b26;
+      --surface-2: #1c2433;
+      --border: #2a3447;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #ee0000;
+      --accent-soft: rgba(238, 0, 0, 0.14);
+      --blue: #388bfd;
+      --green: #2ea043;
+      --yellow: #d29922;
+      --red: #f85149;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 24px;
+      background: #090d13;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+    .logo-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #ee0000, #9b0000);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.9rem;
+      color: #fff;
+    }
+    .badges {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .pill.state { border-color: var(--blue); color: #79c0ff; }
+    .pill.pro { border-color: #a371f7; color: #d2a8ff; }
+    .pill.community { border-color: var(--green); color: #56d364; }
+    .switcher {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .switcher button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .switcher button.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    .view { display: none; }
+    .view.active { display: block; }
+    .banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--blue);
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-bottom: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    h2 {
+      font-size: 1.1rem;
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .card-title { font-weight: 700; font-size: 0.98rem; }
+    .card-sub { font-size: 0.82rem; color: var(--muted); }
+    .status-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--green); }
+    .dot.warn { background: var(--yellow); }
+    .dot.lock { background: #a371f7; }
+    code, pre {
+      font-family: var(--mono);
+      background: #090d13;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    code { padding: 2px 6px; font-size: 0.8rem; color: #a5d6ff; }
+    pre { padding: 12px; overflow-x: auto; font-size: 0.82rem; margin: 8px 0 0; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.82rem;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { border-color: var(--blue); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.pro-btn { background: rgba(163, 113, 247, 0.16); border-color: #a371f7; color: #d2a8ff; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 24px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin-top: 12px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .sev-HIGH { color: var(--red); font-weight: 700; }
+    .sev-MEDIUM { color: var(--yellow); font-weight: 700; }
+    .sev-LOW { color: #79c0ff; font-weight: 700; }
+    textarea {
+      width: 100%;
+      min-height: 90px;
+      background: #090d13;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      resize: vertical;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .tabs { display: flex; gap: 8px; margin: 14px 0 10px; }
+    .tab-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .tab-btn.active { border-color: var(--blue); color: #fff; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo-mark">PS</div>
+      <span>PocketShift Console</span>
+      <span class="pill" id="versionPill">v1.0.0</span>
+    </div>
+    <div class="badges">
+      <span class="pill state" id="stateBadge">State: ...</span>
+      <span class="pill" id="editionBadge">Edition: ...</span>
+      <div class="switcher" role="tablist" aria-label="Perspective Switcher">
+        <button id="btnDev" class="active" onclick="switchView('dev')">Developer</button>
+        <button id="btnAdmin" onclick="switchView('admin')">Admin / Ops</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- DEVELOPER VIEW -->
+    <section id="viewDev" class="view active">
+      <div class="banner">
+        <div>
+          <strong id="stateHeadline">Workspace Analysis</strong>
+          <div class="muted" id="stateDetail">Loading environment summary...</div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="refreshAll()">Refresh Status</button>
+          <a class="btn" id="linkProm" href="http://localhost:9090" target="_blank" rel="noopener">Prometheus</a>
+          <a class="btn" id="linkGrafana" href="http://localhost:3000" target="_blank" rel="noopener">Grafana</a>
+        </div>
+      </div>
+
+      <h2>Visual Topology</h2>
+      <div class="grid" id="topologyGrid"></div>
+
+      <h2>OperatorHub Service Catalog (0 MB RAM until installed)</h2>
+      <div class="grid" id="catalogGrid"></div>
+    </section>
+
+    <!-- ADMIN / OPS VIEW -->
+    <section id="viewAdmin" class="view">
+      <div class="banner">
+        <div>
+          <strong>Cluster &amp; Workspace Operations</strong>
+          <div class="muted">Read-only workspace audit, metrics links, and deterministic RCA runbooks.</div>
+        </div>
+        <div class="row">
+          <a class="btn" id="adminGrafana" href="http://localhost:3000" target="_blank" rel="noopener">Open Grafana Dashboard</a>
+          <a class="btn" id="adminProm" href="http://localhost:9090" target="_blank" rel="noopener">Open Prometheus</a>
+          <a class="btn" href="/metrics" target="_blank" rel="noopener">Raw /metrics</a>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="card-top">
+          <div>
+            <h2>Security &amp; Reliability Audit</h2>
+            <div class="muted" id="auditSummary">Click "Run Audit" to inspect /workspace read-only.</div>
+          </div>
+          <button class="btn primary" onclick="runAudit()">Run Audit</button>
+        </div>
+        <div id="auditTableWrap"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Interactive Incident Simulator &amp; Log Troubleshooter</h2>
+        <div class="row" style="margin-bottom: 12px;">
+          <button class="btn" onclick="runDiagnose('CrashLoopBackOff')">CrashLoopBackOff</button>
+          <button class="btn" onclick="runDiagnose('OOMKilled')">OOMKilled</button>
+          <button class="btn" onclick="runDiagnose('ImagePullBackOff')">ImagePullBackOff</button>
+          <button class="btn" onclick="runDiagnose('BadRoute')">BadRoute</button>
+          <button class="btn" onclick="runDiagnose('StorageAuthFailure')">StorageAuthFailure</button>
+          <button class="btn" onclick="runDiagnose('LLMLatencySpike')">LLMLatencySpike</button>
+        </div>
+        <textarea id="customLogs" placeholder="Or paste raw Kubernetes/Docker/Cloud logs here and click Diagnose Custom Logs..."></textarea>
+        <div class="row" style="margin-top: 10px;">
+          <button class="btn primary" onclick="diagnoseCustom()">Diagnose Custom Logs</button>
+          <button class="btn" id="copyRunbookBtn" onclick="copyRunbook()" disabled>Copy Runbook</button>
+          <span class="muted" id="copyStatus"></span>
+        </div>
+
+        <div id="rcaResult" style="display:none; margin-top: 16px;">
+          <div class="card-top">
+            <div>
+              <strong id="rcaTitle"></strong>
+              <div class="muted" id="rcaRoot"></div>
+            </div>
+            <span class="pill" id="rcaSeverity"></span>
+          </div>
+          <div class="tabs">
+            <button class="tab-btn active" id="tabBeginner" onclick="switchRcaTab('beginner')">Beginner Guide</button>
+            <button class="tab-btn" id="tabEngineer" onclick="switchRcaTab('engineer')">Engineer CLI</button>
+          </div>
+          <div id="panelBeginner" class="panel" style="margin-bottom:0; background:#090d13;"></div>
+          <div id="panelEngineer" class="panel" style="margin-bottom:0; background:#090d13; display:none;"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let latestRunbook = "";
+
+    function switchView(mode) {
+      document.getElementById("viewDev").classList.toggle("active", mode === "dev");
+      document.getElementById("viewAdmin").classList.toggle("active", mode === "admin");
+      document.getElementById("btnDev").classList.toggle("active", mode === "dev");
+      document.getElementById("btnAdmin").classList.toggle("active", mode === "admin");
+    }
+
+    function switchRcaTab(tab) {
+      const isBeginner = tab === "beginner";
+      document.getElementById("tabBeginner").classList.toggle("active", isBeginner);
+      document.getElementById("tabEngineer").classList.toggle("active", !isBeginner);
+      document.getElementById("panelBeginner").style.display = isBeginner ? "block" : "none";
+      document.getElementById("panelEngineer").style.display = isBeginner ? "none" : "block";
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function loadOverview() {
+      const res = await fetch("/api/overview");
+      const data = await res.json();
+      document.getElementById("stateBadge").textContent = "State: " + data.env_state;
+      const edPill = document.getElementById("editionBadge");
+      edPill.textContent = "Edition: " + data.edition.toUpperCase();
+      edPill.className = "pill " + (data.edition === "pro" ? "pro" : "community");
+
+      const messages = {
+        BLANK: "Blank folder detected. Run './pocketshift new-app' to scaffold a sample app inside .pocketshift/sample-app/.",
+        EXISTING_PROJECT: "Existing project detected (mounted read-only). Run './pocketshift new-app' for a non-destructive blueprint.",
+        ACTIVE_ENV: "Active containers/cluster detected. Inspect topology, audit findings, and live RCA playbooks."
+      };
+      document.getElementById("stateHeadline").textContent = "Detected Workspace State: " + data.env_state;
+      document.getElementById("stateDetail").textContent = messages[data.env_state] || "Ready.";
+
+      document.getElementById("linkProm").href = data.urls.prometheus;
+      document.getElementById("linkGrafana").href = data.urls.grafana;
+      document.getElementById("adminProm").href = data.urls.prometheus;
+      document.getElementById("adminGrafana").href = data.urls.grafana;
+    }
+
+    async function loadTopology() {
+      const res = await fetch("/api/topology");
+      const data = await res.json();
+      const grid = document.getElementById("topologyGrid");
+      grid.innerHTML = data.nodes.map(node => {
+        const isUp = node.status === "healthy" || node.status === "running" || node.group === "app";
+        const dotCls = node.locked ? "lock" : (isUp ? "ok" : "warn");
+        return `
+          <div class="card">
+            <div class="card-top">
+              <div>
+                <div class="card-title">${escapeHtml(node.label)}</div>
+                <div class="card-sub">Group: ${escapeHtml(node.group)} | RAM: ${escapeHtml(node.ram_cap)}</div>
+              </div>
+              <span class="status-dot"><span class="dot ${dotCls}"></span>${escapeHtml(node.status)}</span>
+            </div>
+            ${node.stack ? `<div class="card-sub">Stack: <code>${escapeHtml(node.stack)}</code></div>` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadCatalog() {
+      const res = await fetch("/api/catalog");
+      const data = await res.json();
+      const grid = document.getElementById("catalogGrid");
+      grid.innerHTML = data.services.map(svc => {
+        const dotCls = svc.locked ? "lock" : (svc.running ? "ok" : "");
+        const actionBlock = svc.locked
+          ? `<span class="btn pro-btn">Unlock Pro ($24)</span>`
+          : `<code>${escapeHtml(svc.running ? svc.remove_cmd : svc.install_cmd)}</code>`;
+        return `
+          <div class="card">
+            <div>
+              <div class="card-top">
+                <div>
+                  <div class="card-title">${escapeHtml(svc.name)}</div>
+                  <div class="card-sub">${escapeHtml(svc.category)} &bull; Cap ${escapeHtml(svc.ram_limit)}</div>
+                </div>
+                <span class="status-dot"><span class="dot ${dotCls}"></span>${escapeHtml(svc.status)}</span>
+              </div>
+              <p class="card-sub" style="margin:10px 0 0;">${escapeHtml(svc.description)}</p>
+            </div>
+            <div>${actionBlock}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function runAudit() {
+      document.getElementById("auditSummary").textContent = "Scanning /workspace (read-only)...";
+      const res = await fetch("/api/audit");
+      const data = await res.json();
+      document.getElementById("auditSummary").textContent =
+        `Score: ${data.score}/100 | Files scanned: ${data.scanned_files} | HIGH: ${data.summary.HIGH} | MEDIUM: ${data.summary.MEDIUM} | LOW: ${data.summary.LOW}`;
+      const wrap = document.getElementById("auditTableWrap");
+      if (!data.findings.length) {
+        wrap.innerHTML = `<p class="muted" style="margin-top:12px;">Zero issues found across scanned files.</p>`;
+        return;
+      }
+      wrap.innerHTML = `
+        <table>
+          <thead><tr><th>Severity</th><th>Rule</th><th>File</th><th>Issue &amp; Fix</th></tr></thead>
+          <tbody>
+            ${data.findings.map(f => `
+              <tr>
+                <td class="sev-${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</td>
+                <td><code>${escapeHtml(f.rule)}</code></td>
+                <td><code>${escapeHtml(f.file)}:${f.line}</code></td>
+                <td><div>${escapeHtml(f.message)}</div><div class="muted">${escapeHtml(f.remediation)}</div></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    async function runDiagnose(scenario, logs) {
+      const res = await fetch("/api/diagnose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario: scenario || null, logs: logs || null })
+      });
+      const data = await res.json();
+      latestRunbook = data.markdown_runbook || "";
+      document.getElementById("copyRunbookBtn").disabled = !latestRunbook;
+      document.getElementById("copyStatus").textContent = "";
+      document.getElementById("rcaResult").style.display = "block";
+      document.getElementById("rcaTitle").textContent = data.scenario;
+      document.getElementById("rcaRoot").textContent = data.root_cause;
+      const sev = document.getElementById("rcaSeverity");
+      sev.textContent = data.severity;
+      sev.className = "pill sev-" + data.severity;
+
+      document.getElementById("panelBeginner").innerHTML = `
+        <p style="margin-top:0;">${escapeHtml(data.beginner_guide)}</p>
+        <div class="muted">${escapeHtml(data.ollama_summary)}</div>
+      `;
+      document.getElementById("panelEngineer").innerHTML = `
+        <pre>${escapeHtml((data.engineer_commands || []).join("\n"))}</pre>
+        <ul style="margin:10px 0 0; padding-left:20px;">
+          ${(data.checklist || []).map(c => `<li>${escapeHtml(c)}</li>`).join("")}
+        </ul>
+      `;
+    }
+
+    function diagnoseCustom() {
+      const logs = document.getElementById("customLogs").value;
+      runDiagnose("", logs);
+    }
+
+    async function copyRunbook() {
+      if (!latestRunbook) return;
+      try {
+        await navigator.clipboard.writeText(latestRunbook);
+        document.getElementById("copyStatus").textContent = "Runbook copied!";
+      } catch (e) {
+        document.getElementById("copyStatus").textContent = "Copy failed in browser; select text manually.";
+      }
+    }
+
+    async function refreshAll() {
+      await Promise.all([loadOverview(), loadTopology(), loadCatalog()]);
+    }
+
+    refreshAll();
+  </script>
+</body>
+</html>

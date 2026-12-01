@@ -1,0 +1,83 @@
+{
+  "id": null,
+  "uid": "pocketshift-overview",
+  "title": "PocketShift Overview",
+  "tags": ["pocketshift", "local-cloud", "observability"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Control Plane Status",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "pocketshift-prometheus" },
+      "targets": [
+        { "expr": "pocketshift_up", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "1": { "text": "UP" }, "0": { "text": "DOWN" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "gauge",
+      "title": "Security & Reliability Audit Score",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "pocketshift-prometheus" },
+      "targets": [
+        { "expr": "pocketshift_audit_score", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": { "min": 0, "max": 100 }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Active Catalog Services",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "pocketshift-prometheus" },
+      "targets": [
+        { "expr": "pocketshift_catalog_services_running", "refId": "A" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Registered Apps",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "pocketshift-prometheus" },
+      "targets": [
+        { "expr": "pocketshift_apps_registered_total", "refId": "A" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Control Plane HTTP & RCA Requests",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "pocketshift-prometheus" },
+      "targets": [
+        { "expr": "rate(pocketshift_http_requests_total[1m])", "legendFormat": "HTTP req/s", "refId": "A" },
+        { "expr": "pocketshift_diagnose_requests_total", "legendFormat": "RCA Diagnoses", "refId": "B" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Audit Findings by Severity",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "pocketshift-prometheus" },
+      "targets": [
+        { "expr": "pocketshift_audit_findings_total", "legendFormat": "{{severity}}", "refId": "A" }
+      ]
+    }
+  ]
+}

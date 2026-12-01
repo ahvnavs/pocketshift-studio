@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: PocketShift Dashboards
+    orgId: 1
+    folder: PocketShift
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

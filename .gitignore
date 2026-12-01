@@ -1,0 +1,9 @@
+# PocketShift runtime & build artifacts
+.pocketshift/
+dist/
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.DS_Store
+*.log

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PocketShift Documentation</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">PS</span>
+        <span>PocketShift Docs</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="#cli">CLI Reference</a>
+        <a href="#catalog">Catalog</a>
+        <a href="#security">Security Model</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container" style="padding: 40px 24px 64px;">
+    <h1 style="text-align:left; max-width:none; font-size:2.2rem;">Beginner-to-Pro Guide</h1>
+    <p class="lead" style="margin:0 0 32px; text-align:left;">
+      Everything you need to run PocketShift v1.0.0 locally, inspect projects safely, and troubleshoot incidents.
+    </p>
+
+    <div class="card" id="quickstart" style="margin-bottom:20px;">
+      <h3>1. Two-Minute Quickstart</h3>
+      <p>Run preflight diagnostics, start the core stack, and open the offline Web Console:</p>
+      <pre class="terminal-box" style="max-width:none; margin-top:12px;">./pocketshift doctor
+./pocketshift up
+./pocketshift audit
+./pocketshift demo</pre>
+    </div>
+
+    <div class="card" id="cli" style="margin-bottom:20px;">
+      <h3>2. CLI Commands</h3>
+      <ul class="check">
+        <li><code>./pocketshift doctor</code> — Checks Docker daemon, Compose plugin, disk, RAM, kubectl, and ports.</li>
+        <li><code>./pocketshift up</code> — Auto-detects state &amp; free ports, writes <code>.pocketshift/runtime.env</code>, starts core stack.</li>
+        <li><code>./pocketshift new-app [path]</code> — Scaffolds a sample app (BLANK) or blueprint (EXISTING_PROJECT) inside <code>.pocketshift/</code>.</li>
+        <li><code>./pocketshift catalog list|install|remove</code> — Manages 7 on-demand Docker Compose profiles.</li>
+        <li><code>./pocketshift audit</code> — Runs static security &amp; reliability checks and writes <code>.pocketshift/audit-report.md</code>.</li>
+        <li><code>./pocketshift demo</code> — Simulates CrashLoopBackOff, OOMKilled, BadRoute, and StorageAuthFailure RCA.</li>
+        <li><code>./pocketshift status</code> — Shows URLs, live container RAM via <code>docker stats</code>, and read-only host alerts.</li>
+        <li><code>./pocketshift down</code> — Stops and removes PocketShift containers while keeping named volumes intact.</li>
+      </ul>
+    </div>
+
+    <div class="card" id="catalog" style="margin-bottom:20px;">
+      <h3>3. On-Demand Catalog Profiles</h3>
+      <p>Every catalog service stays at 0 MB RAM until installed:</p>
+      <ul class="check" style="margin-top:10px;">
+        <li><strong>Community:</strong> <code>postgres</code> (256m), <code>redis</code> (128m)</li>
+        <li><strong>Pro:</strong> <code>aws-mock</code> (512m), <code>azure-mock</code> (256m), <code>ollama-ai</code> (2g), <code>mlflow</code> (512m), <code>incident-lab</code> (64m)</li>
+      </ul>
+    </div>
+
+    <div class="card" id="security">
+      <h3>4. Security &amp; Non-Root Architecture</h3>
+      <p>
+        The Control Plane container runs as non-root <code>USER 1000:1000</code>, mounts your code read-only at <code>/workspace:ro</code>,
+        and writes runtime files strictly to <code>.pocketshift/</code>.
+      </p>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      <a href="index.html">&larr; Back to PocketShift Home</a>
+    </div>
+  </footer>
+</body>
+</html>

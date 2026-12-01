@@ -1,0 +1,261 @@
+networks:
+  pocketshift_net:
+    driver: bridge
+
+volumes:
+  pocketshift_prom_data:
+  pocketshift_grafana_data:
+  pocketshift_postgres_data:
+  pocketshift_redis_data:
+  pocketshift_ollama_data:
+  pocketshift_mlflow_data:
+
+services:
+  # =========================================================================
+  # Core Control Plane & Observability Stack (~768m total cap)
+  # =========================================================================
+  control-plane:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    image: pocketshift/control-plane:1.0.0
+    user: "1000:1000"
+    mem_limit: 256m
+    restart: unless-stopped
+    ports:
+      - "${POCKETSHIFT_API_PORT:-8080}:8000"
+    environment:
+      - POCKETSHIFT_EDITION=${POCKETSHIFT_EDITION:-pro}
+      - POCKETSHIFT_ENV_STATE=${POCKETSHIFT_ENV_STATE:-BLANK}
+      - POCKETSHIFT_API_PORT=${POCKETSHIFT_API_PORT:-8080}
+      - POCKETSHIFT_PROM_PORT=${POCKETSHIFT_PROM_PORT:-9090}
+      - POCKETSHIFT_GRAFANA_PORT=${POCKETSHIFT_GRAFANA_PORT:-3000}
+      - OLLAMA_URL=${OLLAMA_URL:-http://ollama-ai:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2:1b}
+    volumes:
+      - .:/workspace:ro
+      - ./.pocketshift:/state:rw
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - pocketshift_net
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    mem_limit: 256m
+    restart: unless-stopped
+    ports:
+      - "${POCKETSHIFT_PROM_PORT:-9090}:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - pocketshift_prom_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - pocketshift_net
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    mem_limit: 256m
+    restart: unless-stopped
+    ports:
+      - "${POCKETSHIFT_GRAFANA_PORT:-3000}:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-pocketshift_local}
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - pocketshift_grafana_data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - pocketshift_net
+
+  # =========================================================================
+  # On-Demand Catalog Profiles (0 RAM until installed)
+  # =========================================================================
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    mem_limit: 256m
+    restart: unless-stopped
+    ports:
+      - "${POCKETSHIFT_POSTGRES_PORT:-5432}:5432"
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-pocketshift}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-pocketshift_local}
+      - POSTGRES_DB=${POSTGRES_DB:-pocketshift}
+    volumes:
+      - pocketshift_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pocketshift}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - pocketshift_net
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    mem_limit: 128m
+    restart: unless-stopped
+    ports:
+      - "${POCKETSHIFT_REDIS_PORT:-6379}:6379"
+    volumes:
+      - pocketshift_redis_data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - pocketshift_net
+
+  aws-mock:
+    image: localstack/localstack:3.7
+    profiles: ["aws-mock"]
+    mem_limit: 512m
+    restart: unless-stopped
+    ports:
+      - "${POCKETSHIFT_AWS_PORT:-4566}:4566"
+    environment:
+      - SERVICES=s3,sqs,sns,iam,sts
+      - AWS_DEFAULT_REGION=us-east-1
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4566/_localstack/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pocketshift_net
+
+  azure-mock:
+    image: mcr.microsoft.com/azure-storage/azurite:3.31.0
+    profiles: ["azure-mock"]
+    mem_limit: 256m
+    restart: unless-stopped
+    ports:
+      - "${POCKETSHIFT_AZURE_BLOB_PORT:-10000}:10000"
+      - "${POCKETSHIFT_AZURE_QUEUE_PORT:-10001}:10001"
+      - "${POCKETSHIFT_AZURE_TABLE_PORT:-10002}:10002"
+    command: ["azurite", "--blobHost", "0.0.0.0", "--queueHost", "0.0.0.0", "--tableHost", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "10000"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    networks:
+      - pocketshift_net
+
+  ollama-ai:
+    image: ollama/ollama:latest
+    profiles: ["ollama-ai"]
+    mem_limit: 2g
+    restart: unless-stopped
+    ports:
+      - "${POCKETSHIFT_OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - pocketshift_ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pocketshift_net
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.15.1
+    profiles: ["mlflow"]
+    mem_limit: 512m
+    restart: unless-stopped
+    ports:
+      - "${POCKETSHIFT_MLFLOW_PORT:-5000}:5000"
+    volumes:
+      - pocketshift_mlflow_data:/mlflow
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - sqlite:////mlflow/mlflow.db
+      - --default-artifact-root
+      - /mlflow/artifacts
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pocketshift_net
+
+  incident-lab:
+    image: alpine:3.20
+    profiles: ["incident-lab"]
+    user: "1000:1000"
+    mem_limit: 64m
+    restart: unless-stopped
+    volumes:
+      - ./.pocketshift:/state:rw
+    command:
+      - /bin/sh
+      - -c
+      - |
+        echo "[incident-lab] Ready. Control mode via /state/incident-mode (healthy|crashloop|oom|badroute|storage-auth)."
+        while true; do
+          mode="healthy"
+          [ -f /state/incident-mode ] && mode=$$(cat /state/incident-mode 2>/dev/null || echo "healthy")
+          case "$$mode" in
+            crashloop)
+              echo "[incident-lab] ERROR: simulated CrashLoopBackOff - missing config key DATABASE_URL" >&2
+              exit 1
+              ;;
+            oom)
+              echo "[incident-lab] WARN: simulated OOM pressure spike near 64Mi cap" >&2
+              sleep 5
+              ;;
+            badroute)
+              echo "[incident-lab] ERROR: simulated BadRoute - upstream target 127.0.0.1:9999 unreachable" >&2
+              sleep 5
+              ;;
+            storage-auth)
+              echo "[incident-lab] ERROR: simulated StorageAuthFailure - SignatureDoesNotMatch / 403 Forbidden" >&2
+              sleep 5
+              ;;
+            *)
+              echo "[incident-lab] heartbeat OK (mode=$$mode)"
+              sleep 15
+              ;;
+          esac
+        done
+    healthcheck:
+      test: ["CMD", "sh", "-c", "test ! -f /state/incident-mode || test \"$$(cat /state/incident-mode)\" != 'badroute'"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - pocketshift_net

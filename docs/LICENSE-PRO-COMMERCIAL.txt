@@ -1,0 +1,26 @@
+PocketShift Commercial License (Solo & Team Editions)
+Copyright (c) 2026 PocketShift. All rights reserved.
+
+1. GRANT OF LICENSE
+Subject to payment of the applicable one-time license fee:
+- Solo Pro License ($24): Grants one (1) individual developer a perpetual,
+  non-exclusive, non-transferable license to install and use PocketShift Pro
+  on personal and work machines owned or controlled by that individual.
+- Team License ($69): Grants one (1) organization or team up to ten (10)
+  named developers a perpetual, non-exclusive license to install and use
+  PocketShift Pro and the included Helm 3 chart across internal environments.
+
+2. RESTRICTIONS
+You may not redistribute, resell, sublicense, or publish the PocketShift Pro
+bundle or commercial catalog configurations as a standalone competing product
+or public archive. Internal CI/CD and developer workstation deployment within
+the licensed seat count is expressly permitted.
+
+3. DISCLAIMER OF WARRANTY
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
