@@ -6,6 +6,9 @@ cd "$SCRIPT_DIR"
 
 STATE_DIR="$SCRIPT_DIR/.pocketshift"
 RUNTIME_ENV="$STATE_DIR/runtime.env"
+WIRED_ENV="$STATE_DIR/wired.env"
+STACK_JSON="$STATE_DIR/stack.json"
+AUTH_TOKEN_FILE="$STATE_DIR/auth.token"
 APPS_JSON="$STATE_DIR/apps.json"
 DEFAULT_EDITION="pro"
 POCKETSHIFT_VERSION="2.0.0"
@@ -269,8 +272,10 @@ detect_state() {
     stack_running=1
   fi
 
-  if [ "$stack_running" -eq 1 ] && [ -f "$RUNTIME_ENV" ]; then
+  if [ -f "$RUNTIME_ENV" ]; then
     load_runtime_env "$RUNTIME_ENV"
+  fi
+  if [ "$stack_running" -eq 1 ] && [ -f "$RUNTIME_ENV" ]; then
     api_port="${POCKETSHIFT_API_PORT:-8080}"
     prom_port="${POCKETSHIFT_PROM_PORT:-9090}"
     grafana_port="${POCKETSHIFT_GRAFANA_PORT:-3000}"
@@ -317,7 +322,32 @@ write_runtime_env() {
     printf 'POCKETSHIFT_GRAFANA_PORT=%s\n' "$(_format_env_value "$grafana_port")"
     printf 'POCKETSHIFT_HOST_OS=%s\n' "$(_format_env_value "$host_os")"
     printf 'POCKETSHIFT_CONTAINER_ENGINE=%s\n' "$(_format_env_value "$engine_name")"
+    printf 'POSTGRES_IMAGE_TAG=%s\n' "$(_format_env_value "${POSTGRES_IMAGE_TAG:-16-alpine}")"
+    printf 'REDIS_IMAGE_TAG=%s\n' "$(_format_env_value "${REDIS_IMAGE_TAG:-7-alpine}")"
+    printf 'LOCALSTACK_IMAGE_TAG=%s\n' "$(_format_env_value "${LOCALSTACK_IMAGE_TAG:-3.7}")"
+    printf 'AZURITE_IMAGE_TAG=%s\n' "$(_format_env_value "${AZURITE_IMAGE_TAG:-3.31.0}")"
+    printf 'OLLAMA_IMAGE_TAG=%s\n' "$(_format_env_value "${OLLAMA_IMAGE_TAG:-latest}")"
+    printf 'MLFLOW_IMAGE_TAG=%s\n' "$(_format_env_value "${MLFLOW_IMAGE_TAG:-v2.15.1}")"
+    printf 'INCIDENT_LAB_IMAGE_TAG=%s\n' "$(_format_env_value "${INCIDENT_LAB_IMAGE_TAG:-3.20}")"
   } > "$RUNTIME_ENV"
+}
+
+load_wired_env() {
+  if [ -f "$WIRED_ENV" ]; then
+    load_runtime_env "$WIRED_ENV"
+  fi
+}
+
+api_request() {
+  local token=""
+  if [ -f "$AUTH_TOKEN_FILE" ]; then
+    token="$(tr -d '\r\n' < "$AUTH_TOKEN_FILE" 2>/dev/null || true)"
+  fi
+  if [ -n "$token" ]; then
+    curl -fsS -H "Authorization: Bearer ${token}" "$@"
+  else
+    curl -fsS "$@"
+  fi
 }
 
 load_runtime_env() {
@@ -398,7 +428,7 @@ post_activity_event() {
   fi
   local payload
   payload="$(python3 -c 'import json,sys; print(json.dumps({"category":sys.argv[1],"level":sys.argv[2],"title":sys.argv[3],"details":sys.argv[4]}))' "$category" "$level" "$title" "$details")"
-  curl -fsS --max-time 2 -X POST -H "Content-Type: application/json" -d "$payload" "${api_url}/api/history/events" >/dev/null 2>&1 || true
+  api_request --max-time 2 -X POST -H "Content-Type: application/json" -d "$payload" "${api_url}/api/history/events" >/dev/null 2>&1 || true
 }
 
 get_total_ram_mb() {
@@ -506,6 +536,18 @@ cmd_doctor() {
   log_ok "All core prerequisites satisfied."
 }
 
+cmd_init() {
+  ensure_state_dir
+  if ! command -v python3 >/dev/null 2>&1; then
+    log_err "python3 is required for './pocketshift init'."
+    return 1
+  fi
+  POCKETSHIFT_STATE_DIR="$STATE_DIR" python3 "$SCRIPT_DIR/app/stack_manager.py" init "$@"
+  load_runtime_env
+  load_wired_env
+  log_ok "Initialized stack configuration (.pocketshift/stack.json) and auto-wiring (.pocketshift/wired.env)."
+}
+
 cmd_up() {
   if ! detect_compose; then
     log_err "No supported Compose engine found. Run './pocketshift doctor' for setup instructions."
@@ -516,14 +558,39 @@ cmd_up() {
     return 1
   fi
 
+  if [ ! -f "$STACK_JSON" ]; then
+    log_info "First-time setup detected (.pocketshift/stack.json missing); running installer..."
+    cmd_init
+  fi
+
+  if command -v python3 >/dev/null 2>&1; then
+    POCKETSHIFT_STATE_DIR="$STATE_DIR" python3 "$SCRIPT_DIR/app/stack_manager.py" wire >/dev/null 2>&1 || true
+  fi
+
   detect_state
+  load_runtime_env
+  load_wired_env
   ensure_apps_json
+
+  local enabled_profiles_str=""
+  if command -v python3 >/dev/null 2>&1; then
+    enabled_profiles_str="$(POCKETSHIFT_STATE_DIR="$STATE_DIR" python3 "$SCRIPT_DIR/app/stack_manager.py" profiles 2>/dev/null || true)"
+  fi
+  local profile_args=()
+  local target_services=(control-plane prometheus grafana)
+  if [ -n "$enabled_profiles_str" ]; then
+    local p
+    for p in $enabled_profiles_str; do
+      profile_args+=(--profile "$p")
+      target_services+=("$p")
+    done
+  fi
 
   log_info "Host OS: $POCKETSHIFT_HOST_OS | Engine: $POCKETSHIFT_CONTAINER_ENGINE"
   log_info "Detected workspace state: $POCKETSHIFT_ENV_STATE (Edition: $POCKETSHIFT_EDITION)"
-  log_info "Starting core stack (control-plane, prometheus, grafana) on ports API=$POCKETSHIFT_API_PORT, Prom=$POCKETSHIFT_PROM_PORT, Grafana=$POCKETSHIFT_GRAFANA_PORT..."
+  log_info "Starting Control Plane & Observability stack (${target_services[*]}) on ports API=$POCKETSHIFT_API_PORT, Prom=$POCKETSHIFT_PROM_PORT, Grafana=$POCKETSHIFT_GRAFANA_PORT..."
 
-  "${COMPOSE_CMD[@]}" -p pocketshift --env-file "$RUNTIME_ENV" up -d --build control-plane prometheus grafana
+  "${COMPOSE_CMD[@]}" -p pocketshift --env-file "$RUNTIME_ENV" "${profile_args[@]}" up -d --build "${target_services[@]}"
 
   local url="http://localhost:${POCKETSHIFT_API_PORT}/healthz"
   local attempts=0
@@ -538,10 +605,13 @@ cmd_up() {
       echo "  Container Engine  : $POCKETSHIFT_CONTAINER_ENGINE"
       echo "  Environment State : $POCKETSHIFT_ENV_STATE"
       echo "  Edition           : $POCKETSHIFT_EDITION"
+      echo "  Selected Profiles : ${enabled_profiles_str:-core-only (0 catalog idle RAM)}"
       echo "  Web Console       : http://localhost:${POCKETSHIFT_API_PORT}/console"
       echo "  REST API / Docs   : http://localhost:${POCKETSHIFT_API_PORT}/docs"
       echo "  Prometheus        : http://localhost:${POCKETSHIFT_PROM_PORT}"
       echo "  Grafana           : http://localhost:${POCKETSHIFT_GRAFANA_PORT}"
+      echo "  CLI Auth Token    : .pocketshift/auth.token"
+      echo "  Auto-Wired Env    : .pocketshift/wired.env"
       echo ""
       return 0
     fi
@@ -744,17 +814,17 @@ cmd_catalog() {
 
   case "$sub" in
     list)
-      printf "%bPocketShift Catalog (Edition: %s)%b\n" "$C_BOLD" "$POCKETSHIFT_EDITION" "$C_RESET"
+      printf "%bPocketShift Service Catalog (Edition: %s)%b\n" "$C_BOLD" "$POCKETSHIFT_EDITION" "$C_RESET"
       printf "%-14s %-10s %-10s %s\n" "SERVICE" "RAM CAP" "ACCESS" "DESCRIPTION"
       echo "--------------------------------------------------------------------------"
       local rows=(
-        "postgres|256m|community|PostgreSQL 16 database on port 5432"
-        "redis|128m|community|Redis 7 cache & pub/sub on port 6379"
-        "aws-mock|512m|pro|LocalStack AWS (S3, SQS, SNS, IAM, STS) on 4566"
-        "azure-mock|256m|pro|Azurite Azure Blob/Queue/Table mock on 10000-10002"
-        "ollama-ai|2g|pro|Local Ollama LLM server on port 11434"
-        "mlflow|512m|pro|MLflow experiment tracking server on port 5000"
-        "incident-lab|64m|pro|Simulated failure workload for safe RCA practice"
+        "postgres|256m|community|PostgreSQL (${POSTGRES_IMAGE_TAG:-16-alpine}) database on port 5432"
+        "redis|128m|community|Redis (${REDIS_IMAGE_TAG:-7-alpine}) cache & pub/sub on port 6379"
+        "aws-mock|512m|pro|LocalStack (${LOCALSTACK_IMAGE_TAG:-3.7}) AWS Cloud Emulation on 4566"
+        "azure-mock|256m|pro|Azurite (${AZURITE_IMAGE_TAG:-3.31.0}) Azure Storage Cloud Emulation on 10000-10002"
+        "ollama-ai|2g|pro|Ollama (${OLLAMA_IMAGE_TAG:-latest}) Local LLM Runtime on port 11434"
+        "mlflow|512m|pro|MLflow (${MLFLOW_IMAGE_TAG:-v2.15.1}) MLOps Tracking & Registry on port 5000"
+        "incident-lab|64m|pro|Incident Lab (${INCIDENT_LAB_IMAGE_TAG:-3.20}) Chaos / RCA Sandbox workload"
       )
       for row in "${rows[@]}"; do
         IFS='|' read -r name ram tier desc <<< "$row"
@@ -778,10 +848,16 @@ cmd_catalog() {
         return 1
       fi
       detect_compose || { log_err "No supported Compose engine found."; return 1; }
-      log_info "Installing on-demand service '$svc'..."
+      load_wired_env
+      log_info "Installing on-demand Service Catalog component '$svc'..."
+      if command -v python3 >/dev/null 2>&1; then
+        POCKETSHIFT_STATE_DIR="$STATE_DIR" python3 "$SCRIPT_DIR/app/stack_manager.py" enable "$svc" >/dev/null 2>&1 || true
+        load_runtime_env
+        load_wired_env
+      fi
       "${COMPOSE_CMD[@]}" -p pocketshift --env-file "$RUNTIME_ENV" --profile "$svc" up -d "$svc"
-      post_activity_event "catalog" "info" "Installed catalog service '$svc'" "action=install, service=$svc"
-      log_ok "Service '$svc' started."
+      post_activity_event "catalog" "info" "Installed Service Catalog component '$svc'" "action=install, service=$svc"
+      log_ok "Service '$svc' started and auto-wired."
       ;;
     remove)
       local svc="${1:-}"
@@ -790,10 +866,13 @@ cmd_catalog() {
         return 1
       fi
       detect_compose || { log_err "No supported Compose engine found."; return 1; }
-      log_info "Removing on-demand service '$svc' (data volumes preserved)..."
+      log_info "Removing on-demand Service Catalog component '$svc' (data volumes preserved)..."
       "${COMPOSE_CMD[@]}" -p pocketshift --env-file "$RUNTIME_ENV" --profile "$svc" stop "$svc" || true
       "${COMPOSE_CMD[@]}" -p pocketshift --env-file "$RUNTIME_ENV" --profile "$svc" rm -f "$svc" || true
-      post_activity_event "catalog" "info" "Removed catalog service '$svc'" "action=remove, service=$svc"
+      if command -v python3 >/dev/null 2>&1; then
+        POCKETSHIFT_STATE_DIR="$STATE_DIR" python3 "$SCRIPT_DIR/app/stack_manager.py" disable "$svc" >/dev/null 2>&1 || true
+      fi
+      post_activity_event "catalog" "info" "Removed Service Catalog component '$svc'" "action=remove, service=$svc"
       log_ok "Service '$svc' stopped and removed (0 RAM)."
       ;;
     *)
@@ -807,7 +886,7 @@ cmd_audit() {
   load_runtime_env
   local url="http://localhost:${POCKETSHIFT_API_PORT}/api/audit"
   local resp
-  if ! resp="$(curl -fsS "$url")"; then
+  if ! resp="$(api_request "$url")"; then
     log_err "Failed to query $url. Is PocketShift running? Try './pocketshift up'."
     return 1
   fi
@@ -851,11 +930,11 @@ cmd_history() {
   load_runtime_env
   local base_url="http://localhost:${POCKETSHIFT_API_PORT}"
   local audits_json diag_json
-  if ! audits_json="$(curl -fsS "${base_url}/api/history/audits?limit=10")"; then
+  if ! audits_json="$(api_request "${base_url}/api/history/audits?limit=10")"; then
     log_err "Failed to query ${base_url}/api/history/audits. Is PocketShift running? Try './pocketshift up'."
     return 1
   fi
-  if ! diag_json="$(curl -fsS "${base_url}/api/history/diagnoses?limit=10")"; then
+  if ! diag_json="$(api_request "${base_url}/api/history/diagnoses?limit=10")"; then
     log_err "Failed to query ${base_url}/api/history/diagnoses."
     return 1
   fi
@@ -898,7 +977,7 @@ cmd_export_audit() {
   ensure_state_dir
   local base_url="http://localhost:${POCKETSHIFT_API_PORT}"
   local audits_json
-  if ! audits_json="$(curl -fsS "${base_url}/api/history/audits?limit=1")"; then
+  if ! audits_json="$(api_request "${base_url}/api/history/audits?limit=1")"; then
     log_err "Failed to query ${base_url}/api/history/audits. Is PocketShift running? Try './pocketshift up'."
     return 1
   fi
@@ -909,7 +988,7 @@ cmd_export_audit() {
   if [ -z "$latest_id" ]; then
     log_info "No persisted audit found yet; running a workspace audit first..."
     local audit_resp
-    if ! audit_resp="$(curl -fsS -X POST "${base_url}/api/audit")"; then
+    if ! audit_resp="$(api_request -X POST "${base_url}/api/audit")"; then
       log_err "Failed to run audit at ${base_url}/api/audit."
       return 1
     fi
@@ -917,7 +996,7 @@ cmd_export_audit() {
   fi
 
   local out_file="$STATE_DIR/pocketshift-audit-${latest_id}.md"
-  if ! curl -fsS "${base_url}/api/exports/audit/${latest_id}?format=markdown" -o "$out_file"; then
+  if ! api_request "${base_url}/api/exports/audit/${latest_id}?format=markdown" -o "$out_file"; then
     log_err "Failed to download Markdown audit report #${latest_id}."
     return 1
   fi
@@ -936,7 +1015,7 @@ cmd_demo() {
     local payload
     payload="$(python3 -c 'import json,sys; print(json.dumps({"scenario": sys.argv[1]}))' "$sc")"
     local resp
-    if ! resp="$(curl -fsS -X POST -H "Content-Type: application/json" -d "$payload" "$url")"; then
+    if ! resp="$(api_request -X POST -H "Content-Type: application/json" -d "$payload" "$url")"; then
       log_err "Failed to reach $url for scenario $sc"
       return 1
     fi
@@ -1025,7 +1104,7 @@ cmd_scaffold() {
   if curl -fsS --max-time 2 "${base_url}/healthz" >/dev/null 2>&1; then
     local payload
     payload="$(python3 -c 'import json,sys; print(json.dumps({"template": sys.argv[1], "app_name": sys.argv[2] or None}))' "$template" "$app_name")"
-    if ! resp="$(curl -fsS -X POST -H "Content-Type: application/json" -d "$payload" "${base_url}/api/devops/scaffold")"; then
+    if ! resp="$(api_request -X POST -H "Content-Type: application/json" -d "$payload" "${base_url}/api/devops/scaffold")"; then
       log_err "Failed to scaffold template '$template' via API."
       return 1
     fi
@@ -1064,7 +1143,7 @@ cmd_ai_status() {
   local base_url="http://localhost:${POCKETSHIFT_API_PORT}"
   local resp=""
   if curl -fsS --max-time 2 "${base_url}/healthz" >/dev/null 2>&1; then
-    resp="$(curl -fsS "${base_url}/api/ai/status")"
+    resp="$(api_request "${base_url}/api/ai/status")"
   else
     resp="$(POCKETSHIFT_STATE_DIR="$STATE_DIR" python3 - "$SCRIPT_DIR/app" <<'PY'
 import json, sys
@@ -1100,7 +1179,7 @@ cmd_mlops_demo() {
   local base_url="http://localhost:${POCKETSHIFT_API_PORT}"
   local payload='{"experiment_name":"pocketshift-devops-eval","provider":"auto"}'
   local resp
-  if ! resp="$(curl -fsS -X POST -H "Content-Type: application/json" -d "$payload" "${base_url}/api/mlops/benchmark")"; then
+  if ! resp="$(api_request -X POST -H "Content-Type: application/json" -d "$payload" "${base_url}/api/mlops/benchmark")"; then
     log_err "Failed to query ${base_url}/api/mlops/benchmark. Is PocketShift running? Try './pocketshift up'."
     return 1
   fi
@@ -1155,20 +1234,21 @@ PocketShift v2.0.0 - Local Cloud, DevOps & AI Workbench
 Usage: ./pocketshift <command> [args]
 
 Commands:
+  init [--defaults]           Interactive stack installer, pinned version picker & IAM admin setup
   doctor                      Verify OS, container engine, Compose, RAM, disk, kubectl, and ports
-  up                          Detect state, pick free ports, start core stack
-  new-app [path]              Scaffold sample app (BLANK) or non-destructive blueprint (EXISTING_PROJECT)
-  scaffold <tpl> [name]       Scaffold starter (python-fastapi|node-express|go-service|ai-rag-api) in .pocketshift/apps/
-  catalog list                Show 7 on-demand services and edition access
-  catalog install <service>   Start an on-demand catalog profile
-  catalog remove <service>    Stop & remove an on-demand catalog profile (keeps volume)
-  audit                       Run static security & reliability scan -> .pocketshift/audit-report.md
-  history                     Show recent persisted audits & incident diagnoses from SQLite
-  export-audit                Download the latest Markdown audit report into .pocketshift/
-  demo                        Run 4 failure simulations against /api/diagnose
-  ai-status                   Show Ollama local AI, optional BYOK flags, and MLflow readiness
-  mlops-demo                  Run a local benchmark against /api/mlops/benchmark and print summary
-  status                      Show OS, engine, URLs, container RAM stats, and read-only host alerts
+  up                          Initialize if needed, auto-wire services, and start Control Plane + selected stack
+  new-app [path]              Scaffold sample Workload (BLANK) or read-only blueprint (EXISTING_PROJECT)
+  scaffold <tpl> [name]       Scaffold Workload (python-fastapi|node-express|go-service|ai-rag-api) in .pocketshift/apps/
+  catalog list                Show 7 on-demand Service Catalog components and edition access
+  catalog install <service>   Start an on-demand Service Catalog profile and auto-wire integrations
+  catalog remove <service>    Stop & remove a Service Catalog profile (preserves persistent volume)
+  audit                       Run DevSecOps Policy Scan -> .pocketshift/audit-report.md
+  history                     Show recent persisted policy scans & incident RCA diagnoses from SQLite
+  export-audit                Download the latest DevSecOps Policy Scan Markdown report into .pocketshift/
+  demo                        Run 4 Incident RCA & Runbook simulations against /api/diagnose
+  ai-status                   Show Ollama local LLM runtime, optional BYOK flags, and MLflow status
+  mlops-demo                  Run MLOps Tracking & Benchmark evaluation against /api/mlops/benchmark
+  status                      Show Control Plane URLs, container RAM stats, and read-only host Workload alerts
   down                        Stop & remove PocketShift containers (preserves volumes)
 EOF
 }
@@ -1177,6 +1257,7 @@ main() {
   local cmd="${1:-help}"
   shift || true
   case "$cmd" in
+    init)         cmd_init "$@" ;;
     doctor)       cmd_doctor "$@" ;;
     up)           cmd_up "$@" ;;
     new-app)      cmd_new_app "$@" ;;

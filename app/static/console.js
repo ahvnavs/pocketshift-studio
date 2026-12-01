@@ -92,6 +92,9 @@
       data = {};
     }
     if (!resp.ok) {
+      if (resp.status === 401 && $("authModal")) {
+        $("authModal").classList.remove("hidden");
+      }
       const msg = (data && data.error && data.error.message) || ("HTTP " + resp.status);
       throw new Error(msg);
     }
@@ -1328,11 +1331,44 @@
     });
   }
 
+  async function submitAuthLogin() {
+    const username = ($("authUser").value || "").trim() || "admin";
+    const password = $("authPass").value || "";
+    const errEl = $("authError");
+    if (errEl) errEl.textContent = "";
+    try {
+      await fetchJson("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username, password: password }),
+      });
+      $("authModal").classList.add("hidden");
+      $("authPass").value = "";
+      showToast("Signed in as " + username);
+      await refreshAll();
+      connectSse();
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message || "Login failed";
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initTheme();
     initQuickstart();
     bindEvents();
-    refreshAll();
-    connectSse();
+    if ($("authSubmitBtn")) {
+      $("authSubmitBtn").addEventListener("click", submitAuthLogin);
+    }
+    if ($("authPass")) {
+      $("authPass").addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") submitAuthLogin();
+      });
+    }
+    fetchJson("/api/auth/me").then(function () {
+      refreshAll();
+      connectSse();
+    }).catch(function () {
+      if ($("authModal")) $("authModal").classList.remove("hidden");
+    });
   });
 })();

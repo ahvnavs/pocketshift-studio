@@ -555,6 +555,20 @@
     </div>
   </div>
 
+  <!-- Minimal Sign-In Modal for Global IAM & RBAC -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="cmd-modal" style="max-width:400px;padding:20px;">
+      <h3 id="authModalTitle" style="margin:0 0 6px;">PocketShift IAM Sign In</h3>
+      <p class="muted" style="margin:0 0 14px;font-size:0.84rem;">Sign in with your cluster-admin, developer, or viewer account.</p>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <input class="input" id="authUser" type="text" placeholder="Username (default: admin)" autocomplete="username" />
+        <input class="input" id="authPass" type="password" placeholder="Password" autocomplete="current-password" />
+        <div id="authError" class="muted" style="color:var(--red);font-size:0.82rem;min-height:1.1em;"></div>
+        <button class="btn primary" id="authSubmitBtn" type="button">Sign In</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Stack -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 

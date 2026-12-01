@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 MIGRATIONS: list[tuple[int, str, list[str]]] = [
     (
@@ -107,6 +107,35 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
             "CREATE INDEX IF NOT EXISTS idx_ml_runs_created ON ml_runs(created_at DESC)",
         ],
     ),
+    (
+        3,
+        "Sprint 4 IAM & RBAC tables (users, sessions)",
+        [
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'viewer',
+                created_at TEXT NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                role TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                label TEXT NOT NULL DEFAULT 'session',
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)",
+            "CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)",
+        ],
+    ),
 ]
 
 
@@ -143,6 +172,11 @@ def _connect() -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=5000")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
+
+
+def get_connection() -> sqlite3.Connection:
+    """Return a configured SQLite connection for Control Plane modules."""
+    return _connect()
 
 
 def init_db() -> bool:
@@ -222,7 +256,7 @@ def _parse_db_url() -> dict[str, Any]:
 
 
 def get_counts() -> dict[str, int]:
-    """Return persisted row counts across all core and MLOps tables."""
+    """Return persisted row counts across all core, MLOps, and IAM tables."""
     defaults = {
         "audit_runs": 0,
         "diagnoses": 0,
@@ -230,6 +264,8 @@ def get_counts() -> dict[str, int]:
         "activity_events": 0,
         "ml_experiments": 0,
         "ml_runs": 0,
+        "users": 0,
+        "sessions": 0,
     }
     try:
         with _connect() as conn:

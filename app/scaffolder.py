@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import db
+import stack_manager
 
 
 VALID_NAME_RE = re.compile(r"[^a-z0-9-]+")
@@ -707,6 +708,20 @@ def scaffold_template(template_id: str, app_name: str | None = None) -> dict[str
         raise ValueError("Invalid target app directory.")
 
     files = _template_files(canonical, safe_name)
+    wired_vars = stack_manager.get_wired_env_for_scaffold(state_dir)
+    if wired_vars:
+        env_lines = [
+            "# Auto-wired by PocketShift background integration engine",
+            *[f"{k}={v}" for k, v in wired_vars.items()],
+        ]
+        files[".env.pocketshift"] = "\n".join(env_lines) + "\n"
+        if "README.md" in files:
+            wired_bullets = "\n".join(f"- `{k}`" for k in wired_vars)
+            files["README.md"] += (
+                "\n## Auto-Wired PocketShift Integrations (`.env.pocketshift`)\n"
+                f"{wired_bullets}\n"
+            )
+
     written_files: list[str] = []
     for rel_file, content in files.items():
         dest = (target_dir / rel_file).resolve()
@@ -734,6 +749,7 @@ def scaffold_template(template_id: str, app_name: str | None = None) -> dict[str
         "display_path": rel_display,
         "files": sorted(written_files),
         "read_only_workspace_untouched": True,
+        "wired_env_vars": sorted(wired_vars.keys()),
         "next_steps": [
             f"cd {rel_display}",
             f"docker build -t {safe_name}:local .",

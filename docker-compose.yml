@@ -35,6 +35,20 @@ services:
       - POCKETSHIFT_CONTAINER_ENGINE=${POCKETSHIFT_CONTAINER_ENGINE:-docker}
       - OLLAMA_URL=${OLLAMA_URL:-http://ollama-ai:11434}
       - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2:1b}
+      - MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI:-http://mlflow:5000}
+      - AWS_ENDPOINT_URL=${AWS_ENDPOINT_URL:-http://aws-mock:4566}
+      - DATABASE_URL=${DATABASE_URL:-}
+      - REDIS_URL=${REDIS_URL:-}
+      - POCKETSHIFT_ADMIN_USER=${POCKETSHIFT_ADMIN_USER:-admin}
+      - POCKETSHIFT_ADMIN_PASSWORD=${POCKETSHIFT_ADMIN_PASSWORD:-}
+      - POCKETSHIFT_ADMIN_PASSWORD_HASH=${POCKETSHIFT_ADMIN_PASSWORD_HASH:-}
+      - POSTGRES_IMAGE_TAG=${POSTGRES_IMAGE_TAG:-16-alpine}
+      - REDIS_IMAGE_TAG=${REDIS_IMAGE_TAG:-7-alpine}
+      - LOCALSTACK_IMAGE_TAG=${LOCALSTACK_IMAGE_TAG:-3.7}
+      - AZURITE_IMAGE_TAG=${AZURITE_IMAGE_TAG:-3.31.0}
+      - OLLAMA_IMAGE_TAG=${OLLAMA_IMAGE_TAG:-latest}
+      - MLFLOW_IMAGE_TAG=${MLFLOW_IMAGE_TAG:-v2.15.1}
+      - INCIDENT_LAB_IMAGE_TAG=${INCIDENT_LAB_IMAGE_TAG:-3.20}
     volumes:
       - .:/workspace:ro
       - ./.pocketshift:/state:rw
@@ -79,8 +93,8 @@ services:
       - GF_AUTH_ANONYMOUS_ENABLED=true
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
       - GF_USERS_ALLOW_SIGN_UP=false
-      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-pocketshift_local}
+      - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER:-${GRAFANA_ADMIN_USER:-admin}}
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:-${GRAFANA_ADMIN_PASSWORD:-pocketshift_local}}
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - pocketshift_grafana_data:/var/lib/grafana
@@ -97,7 +111,7 @@ services:
   # On-Demand Catalog Profiles (0 RAM until installed)
   # =========================================================================
   postgres:
-    image: postgres:16-alpine
+    image: postgres:${POSTGRES_IMAGE_TAG:-16-alpine}
     profiles: ["postgres"]
     mem_limit: 256m
     restart: unless-stopped
@@ -118,7 +132,7 @@ services:
       - pocketshift_net
 
   redis:
-    image: redis:7-alpine
+    image: redis:${REDIS_IMAGE_TAG:-7-alpine}
     profiles: ["redis"]
     mem_limit: 128m
     restart: unless-stopped
@@ -136,7 +150,7 @@ services:
       - pocketshift_net
 
   aws-mock:
-    image: localstack/localstack:3.7
+    image: localstack/localstack:${LOCALSTACK_IMAGE_TAG:-3.7}
     profiles: ["aws-mock"]
     mem_limit: 512m
     restart: unless-stopped
@@ -154,7 +168,7 @@ services:
       - pocketshift_net
 
   azure-mock:
-    image: mcr.microsoft.com/azure-storage/azurite:3.31.0
+    image: mcr.microsoft.com/azure-storage/azurite:${AZURITE_IMAGE_TAG:-3.31.0}
     profiles: ["azure-mock"]
     mem_limit: 256m
     restart: unless-stopped
@@ -172,7 +186,7 @@ services:
       - pocketshift_net
 
   ollama-ai:
-    image: ollama/ollama:latest
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
     profiles: ["ollama-ai"]
     mem_limit: 2g
     restart: unless-stopped
@@ -189,12 +203,19 @@ services:
       - pocketshift_net
 
   mlflow:
-    image: ghcr.io/mlflow/mlflow:v2.15.1
+    image: ghcr.io/mlflow/mlflow:${MLFLOW_IMAGE_TAG:-v2.15.1}
     profiles: ["mlflow"]
     mem_limit: 512m
     restart: unless-stopped
     ports:
       - "${POCKETSHIFT_MLFLOW_PORT:-5000}:5000"
+    environment:
+      - MLFLOW_BACKEND_STORE_URI=${MLFLOW_BACKEND_STORE_URI:-sqlite:////mlflow/mlflow.db}
+      - MLFLOW_DEFAULT_ARTIFACT_ROOT=${MLFLOW_DEFAULT_ARTIFACT_ROOT:-/mlflow/artifacts}
+      - AWS_ENDPOINT_URL=${AWS_ENDPOINT_URL:-}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-test}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-test}
+      - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-us-east-1}
     volumes:
       - pocketshift_mlflow_data:/mlflow
     command:
@@ -205,9 +226,9 @@ services:
       - --port
       - "5000"
       - --backend-store-uri
-      - sqlite:////mlflow/mlflow.db
+      - ${MLFLOW_BACKEND_STORE_URI:-sqlite:////mlflow/mlflow.db}
       - --default-artifact-root
-      - /mlflow/artifacts
+      - ${MLFLOW_DEFAULT_ARTIFACT_ROOT:-/mlflow/artifacts}
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
       interval: 15s
@@ -217,7 +238,7 @@ services:
       - pocketshift_net
 
   incident-lab:
-    image: alpine:3.20
+    image: alpine:${INCIDENT_LAB_IMAGE_TAG:-3.20}
     profiles: ["incident-lab"]
     user: "1000:1000"
     mem_limit: 64m

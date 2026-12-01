@@ -32,6 +32,8 @@ class DbCounts(BaseModel):
     activity_events: int = 0
     ml_experiments: int = 0
     ml_runs: int = 0
+    users: int = 0
+    sessions: int = 0
 
 
 class DbStatusResponse(BaseModel):
@@ -254,6 +256,7 @@ class DevOpsScaffoldResponse(BaseModel):
     display_path: str
     files: list[str]
     read_only_workspace_untouched: bool
+    wired_env_vars: list[str] = Field(default_factory=list)
     next_steps: list[str]
 
 
@@ -369,3 +372,95 @@ class MLOpsBenchmarkResponse(BaseModel):
     mlflow_tracking_url: str | None = None
     answer_preview: str
     overview: MLOpsOverviewResponse
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class AuthUserInfo(BaseModel):
+    username: str
+    role: Literal["cluster-admin", "developer", "viewer"]
+    permissions: list[str] = Field(default_factory=list)
+    expires_at: str | None = None
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "Bearer"
+    expires_at: str
+    user: AuthUserInfo
+
+
+class LogoutResponse(BaseModel):
+    logged_out: bool
+    message: str
+
+
+class UserCreateRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=4, max_length=256)
+    role: Literal["cluster-admin", "developer", "viewer"] = "viewer"
+
+
+class UserRecord(BaseModel):
+    id: int
+    username: str
+    role: str
+    created_at: str
+    active: bool
+    permissions: list[str] = Field(default_factory=list)
+
+
+class UserListResponse(BaseModel):
+    items: list[UserRecord]
+    total: int
+
+
+class UserDeleteResponse(BaseModel):
+    deleted: bool
+    username: str
+
+
+class MetricSeries(BaseModel):
+    timestamps: list[str]
+    values: list[float]
+    unit: str
+    summary: dict[str, float]
+    source: str = "sqlite-fallback"
+
+
+class ObservabilityMetricsResponse(BaseModel):
+    range: str
+    prometheus_connected: bool
+    source: str
+    generated_at: str
+    series: dict[str, MetricSeries]
+
+
+class ObservabilityLogItem(BaseModel):
+    ts: str
+    level: str
+    component: str
+    message: str
+    details: str | None = None
+
+
+class ObservabilityLogsResponse(BaseModel):
+    total_buffered: int
+    returned: int
+    level: str
+    component: str
+    items: list[ObservabilityLogItem]
+
+
+class IntegrationsResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    generated_at: str
+    admin_user: str
+    wired_env_file: str
+    services: list[dict[str, Any]]
+    links: list[dict[str, Any]]
+    env_vars: list[dict[str, Any]]

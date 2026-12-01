@@ -19,12 +19,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import ai_hub
 import auditor
+import auth
 import catalog
 import cloud_lab
 import db
 import diagnostics
 import models
 import scaffolder
+import telemetry
 import workspace
 
 
@@ -35,17 +37,19 @@ STATIC_DIR = APP_DIR / "static"
 START_MONOTONIC = time.monotonic()
 
 OPENAPI_TAGS = [
-    {"name": "System", "description": "Health, metrics, system info, database status, and workspace summary."},
-    {"name": "Topology", "description": "Live infrastructure and registered app topology graph."},
-    {"name": "Catalog", "description": "On-demand zero-idle-RAM service catalog."},
-    {"name": "Audit", "description": "Read-only static security and reliability scanning."},
-    {"name": "Diagnostics", "description": "Deterministic incident RCA and optional local Ollama enrichment."},
-    {"name": "DevOps", "description": "Production starter scaffolding and hardened DevSecOps blueprint generator."},
-    {"name": "CloudLab", "description": "LocalStack AWS, Azurite Azure, PostgreSQL, and Redis workbench probes and recipes."},
-    {"name": "AI", "description": "Offline-first AI assistant, local Ollama status, and optional BYOK provider detection."},
-    {"name": "MLOps", "description": "SQLite-backed experiment/run tracker, benchmarks, and MLflow integration."},
-    {"name": "History", "description": "Persisted audit runs, diagnoses, activity timeline, and SSE stream."},
-    {"name": "Exports", "description": "Downloadable Markdown and JSON audit reports and RCA runbooks."},
+    {"name": "System", "description": "Control Plane health, Prometheus /metrics, runtime metadata, and workspace inspection."},
+    {"name": "IAM & RBAC", "description": "Global authentication, session lifecycle, and RBAC user administration (cluster-admin, developer, viewer)."},
+    {"name": "Observability", "description": "Real-time Prometheus time-series metrics, structured platform logs, and service auto-integration topology."},
+    {"name": "Topology", "description": "Live Control Plane, Workloads, and Service Catalog topology graph."},
+    {"name": "Catalog", "description": "On-demand zero-idle-RAM Service Catalog."},
+    {"name": "Audit", "description": "Read-only DevSecOps Policy Scan across containers, Kubernetes, Terraform, and CI/CD."},
+    {"name": "Diagnostics", "description": "Incident RCA & Runbooks with optional local Ollama enrichment."},
+    {"name": "DevOps", "description": "Workload scaffolding and hardened IaC & CI/CD Blueprints."},
+    {"name": "CloudLab", "description": "Cloud Emulation (AWS LocalStack / Azure Azurite) and data service probes."},
+    {"name": "AI", "description": "Offline-first AI assistant, local Ollama runtime status, and optional BYOK detection."},
+    {"name": "MLOps", "description": "MLOps Tracking & Benchmarks backed by SQLite and MLflow."},
+    {"name": "History", "description": "Persisted policy scans, incident diagnoses, activity events, and SSE stream."},
+    {"name": "Exports", "description": "Downloadable Markdown and JSON DevSecOps Policy Scan reports and Incident RCA Runbooks."},
 ]
 
 _METRICS_STATE: dict[str, Any] = {
@@ -100,7 +104,9 @@ def _runtime_metadata() -> dict[str, Any]:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    telemetry.install_logging_handler()
     if db.init_db():
+        auth_info = auth.bootstrap_auth()
         db.sync_apps_from_json()
         latest = db.get_latest_audit_run()
         if latest is not None:
@@ -109,8 +115,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         db.record_event(
             category="up",
             title=f"PocketShift v{VERSION} Control Plane started",
-            details=f"edition={_edition()}, env_state={_env_state()}",
+            details=f"edition={_edition()}, env_state={_env_state()}, admin={auth_info['admin_username']}",
             level="info",
+        )
+        telemetry.emit_log(
+            "INFO",
+            "control-plane",
+            f"PocketShift v{VERSION} Control Plane started (admin={auth_info['admin_username']})",
+            details=f"edition={_edition()}, env_state={_env_state()}",
         )
     yield
 
@@ -131,6 +143,8 @@ if STATIC_DIR.exists():
 async def http_exception_handler(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
     code_map = {
         400: "BAD_REQUEST",
+        401: "UNAUTHORIZED",
+        403: "FORBIDDEN",
         404: "NOT_FOUND",
         405: "METHOD_NOT_ALLOWED",
         422: "VALIDATION_ERROR",
@@ -176,10 +190,76 @@ async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSO
     )
 
 
+_PUBLIC_PATHS = {
+    "/",
+    "/console",
+    "/healthz",
+    "/metrics",
+    "/docs",
+    "/openapi.json",
+    "/redoc",
+    "/api/auth/login",
+}
+
+
+def _extract_request_token(request: Request) -> str | None:
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        tok = auth_header[7:].strip()
+        if tok:
+            return tok
+    cookie_tok = request.cookies.get(auth.SESSION_COOKIE_NAME)
+    return cookie_tok.strip() if cookie_tok else None
+
+
 @app.middleware("http")
-async def count_requests(request: Request, call_next: Any) -> Response:
+async def control_plane_middleware(request: Request, call_next: Any) -> Response:
     _METRICS_STATE["http_requests_total"] += 1
-    return await call_next(request)
+    path = request.url.path
+    method = request.method.upper()
+
+    is_public = path in _PUBLIC_PATHS or path.startswith("/static/") or not path.startswith("/api/")
+    if not is_public:
+        token = _extract_request_token(request)
+        user_ctx = auth.verify_session_token(token)
+        if user_ctx is None:
+            telemetry.emit_log("WARN", "auth", f"Unauthorized {method} {path}")
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "error": {
+                        "code": "UNAUTHORIZED",
+                        "message": "Authentication required. Provide a valid Bearer token or session cookie.",
+                        "status": 401,
+                    }
+                },
+            )
+        allowed, reason = auth.is_authorized(user_ctx["role"], method, path)
+        if not allowed:
+            telemetry.emit_log(
+                "WARN",
+                "rbac",
+                f"Forbidden {method} {path} for {user_ctx['username']} ({user_ctx['role']})",
+                details=reason,
+            )
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "error": {
+                        "code": "FORBIDDEN",
+                        "message": reason,
+                        "status": 403,
+                    }
+                },
+            )
+        request.state.user = user_ctx
+
+    response = await call_next(request)
+    if path.startswith("/api/") and path != "/api/observability/logs":
+        lvl = "ERROR" if response.status_code >= 500 else ("WARN" if response.status_code >= 400 else "INFO")
+        actor = getattr(request.state, "user", {}).get("username", "anonymous") if hasattr(request.state, "user") else "anonymous"
+        telemetry.emit_log(lvl, "api", f"{method} {path} -> {response.status_code} (actor={actor})")
+    return response
 
 
 @app.get("/healthz", response_model=models.HealthResponse, tags=["System"])
@@ -385,6 +465,120 @@ async def api_topology() -> dict[str, Any]:
     return {"nodes": nodes, "edges": edges}
 
 
+@app.post("/api/auth/login", response_model=models.LoginResponse, tags=["IAM & RBAC"])
+async def api_auth_login(req: models.LoginRequest) -> JSONResponse:
+    user = auth.authenticate_user(req.username, req.password)
+    if user is None:
+        telemetry.emit_log("WARN", "auth", f"Failed login attempt for username '{req.username}'")
+        raise HTTPException(status_code=401, detail="Invalid username or password.")
+    token, expires_at = auth.create_session(user["id"], user["role"], label="api-login", ttl_hours=24)
+    telemetry.emit_log("INFO", "auth", f"User '{user['username']}' ({user['role']}) logged in")
+    payload = {
+        "access_token": token,
+        "token_type": "Bearer",
+        "expires_at": expires_at,
+        "user": {
+            "username": user["username"],
+            "role": user["role"],
+            "permissions": user["permissions"],
+            "expires_at": expires_at,
+        },
+    }
+    resp = JSONResponse(content=payload)
+    resp.set_cookie(
+        key=auth.SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        path="/",
+        max_age=24 * 3600,
+    )
+    return resp
+
+
+@app.post("/api/auth/logout", response_model=models.LogoutResponse, tags=["IAM & RBAC"])
+async def api_auth_logout(request: Request) -> JSONResponse:
+    token = _extract_request_token(request)
+    revoked = auth.revoke_session_token(token)
+    actor = getattr(request.state, "user", {}).get("username", "unknown") if hasattr(request.state, "user") else "unknown"
+    telemetry.emit_log("INFO", "auth", f"User '{actor}' logged out (revoked={revoked})")
+    resp = JSONResponse(content={"logged_out": True, "message": "Session revoked."})
+    resp.delete_cookie(key=auth.SESSION_COOKIE_NAME, path="/")
+    return resp
+
+
+@app.get("/api/auth/me", response_model=models.AuthUserInfo, tags=["IAM & RBAC"])
+async def api_auth_me(request: Request) -> dict[str, Any]:
+    user = request.state.user
+    return {
+        "username": user["username"],
+        "role": user["role"],
+        "permissions": user["permissions"],
+        "expires_at": user.get("expires_at"),
+    }
+
+
+@app.get("/api/auth/users", response_model=models.UserListResponse, tags=["IAM & RBAC"])
+async def api_auth_users_list() -> dict[str, Any]:
+    items = auth.list_users()
+    return {"items": items, "total": len(items)}
+
+
+@app.post("/api/auth/users", response_model=models.UserRecord, tags=["IAM & RBAC"])
+async def api_auth_users_create(req: models.UserCreateRequest, request: Request) -> dict[str, Any]:
+    try:
+        created = auth.create_user(req.username, req.password, req.role)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    actor = request.state.user["username"]
+    telemetry.emit_log("INFO", "iam", f"Created user '{created['username']}' role={created['role']} by {actor}")
+    db.record_event(
+        category="system",
+        level="info",
+        title=f"IAM user '{created['username']}' created ({created['role']})",
+        details=f"actor={actor}",
+    )
+    return created
+
+
+@app.delete("/api/auth/users/{username}", response_model=models.UserDeleteResponse, tags=["IAM & RBAC"])
+async def api_auth_users_delete(username: str, request: Request) -> dict[str, Any]:
+    try:
+        deleted = auth.delete_user(username)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"User '{username}' not found.")
+    actor = request.state.user["username"]
+    telemetry.emit_log("INFO", "iam", f"Deleted user '{username}' by {actor}")
+    return {"deleted": True, "username": username}
+
+
+@app.get("/api/observability/metrics", response_model=models.ObservabilityMetricsResponse, tags=["Observability"])
+async def api_observability_metrics(
+    range: Literal["15m", "1h", "6h"] = Query(default="15m"),
+) -> dict[str, Any]:
+    return telemetry.get_observability_metrics(
+        range_key=range,
+        http_requests_total=_METRICS_STATE["http_requests_total"],
+    )
+
+
+@app.get("/api/observability/logs", response_model=models.ObservabilityLogsResponse, tags=["Observability"])
+async def api_observability_logs(
+    level: Literal["ALL", "INFO", "WARN", "ERROR"] = Query(default="ALL"),
+    component: str = Query(default=""),
+    q: str = Query(default=""),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    return telemetry.query_logs(level=level, component=component, q=q, limit=limit)
+
+
+@app.get("/api/integrations", response_model=models.IntegrationsResponse, tags=["Observability"])
+async def api_integrations() -> dict[str, Any]:
+    return telemetry.get_integrations()
+
+
 @app.get("/api/catalog", response_model=models.CatalogResponse, tags=["Catalog"])
 async def api_catalog() -> dict[str, Any]:
     return catalog.get_catalog_status(_edition())
@@ -395,6 +589,11 @@ def _run_and_persist_audit() -> dict[str, Any]:
     _METRICS_STATE["last_audit_score"] = result["score"]
     _METRICS_STATE["last_audit_summary"] = result["summary"]
     audit_id, created_at = db.save_audit_run(_env_state(), result)
+    telemetry.emit_log(
+        "WARN" if result["summary"].get("HIGH", 0) > 0 else "INFO",
+        "audit",
+        f"DevSecOps Policy Scan #{audit_id} completed: score={result['score']}/100",
+    )
     return {
         "audit_id": audit_id,
         "created_at": created_at,
@@ -403,7 +602,10 @@ def _run_and_persist_audit() -> dict[str, Any]:
 
 
 @app.get("/api/audit", response_model=models.AuditResponse, tags=["Audit"])
-async def api_audit_get() -> dict[str, Any]:
+async def api_audit_get(request: Request) -> dict[str, Any]:
+    user = getattr(request.state, "user", {})
+    if user.get("role") == "viewer":
+        return auditor.scan_workspace()
     return _run_and_persist_audit()
 
 
@@ -427,6 +629,11 @@ async def api_diagnose(req: models.DiagnoseRequest) -> dict[str, Any]:
     else:
         source = "default"
     diag_id, created_at = db.save_diagnosis(source, result)
+    telemetry.emit_log(
+        "WARN" if result.get("severity") == "HIGH" else "INFO",
+        "diagnostics",
+        f"Incident RCA #{diag_id} scenario={result.get('scenario')} severity={result.get('severity')}",
+    )
     return {
         "diagnosis_id": diag_id,
         "created_at": created_at,
@@ -586,7 +793,9 @@ async def api_devops_templates() -> dict[str, Any]:
 @app.post("/api/devops/scaffold", response_model=models.DevOpsScaffoldResponse, tags=["DevOps"])
 async def api_devops_scaffold(req: models.DevOpsScaffoldRequest) -> dict[str, Any]:
     try:
-        return scaffolder.scaffold_template(req.template, app_name=req.app_name)
+        res = scaffolder.scaffold_template(req.template, app_name=req.app_name)
+        telemetry.emit_log("INFO", "devops", f"Scaffolded workload '{res['app_name']}' ({res['template']})")
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -598,6 +807,7 @@ async def api_devops_blueprints(req: models.DevOpsBlueprintsRequest) -> dict[str
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     _METRICS_STATE["blueprints_generated_total"] += 1
+    telemetry.emit_log("INFO", "devops", f"Generated IaC & CI/CD blueprints for '{result['app_name']}' ({result['stack']})")
     return result
 
 
@@ -643,12 +853,19 @@ async def api_mlops_runs_create(req: models.MLOpsRunCreateRequest) -> dict[str, 
 
 @app.post("/api/mlops/benchmark", response_model=models.MLOpsBenchmarkResponse, tags=["MLOps"])
 async def api_mlops_benchmark(req: models.MLOpsBenchmarkRequest) -> dict[str, Any]:
-    return await ai_hub.run_benchmark(
+    res = await ai_hub.run_benchmark(
         experiment_name=req.experiment_name,
         prompt=req.prompt,
         model_name=req.model_name,
         provider=req.provider,
     )
+    run = res.get("run", {})
+    telemetry.emit_log(
+        "INFO",
+        "mlops",
+        f"MLOps benchmark run #{run.get('id')} model={run.get('model_name')} score={run.get('score')} latency={run.get('latency_ms')}ms",
+    )
+    return res
 
 
 def _render_console() -> HTMLResponse:
