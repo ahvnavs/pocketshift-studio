@@ -14,6 +14,7 @@ from typing import Any, AsyncIterator, Literal
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import ai_hub
@@ -30,6 +31,7 @@ import workspace
 VERSION = "2.0.0"
 APP_DIR = Path(__file__).resolve().parent
 CONSOLE_PATH = APP_DIR / "console.html"
+STATIC_DIR = APP_DIR / "static"
 START_MONOTONIC = time.monotonic()
 
 OPENAPI_TAGS = [
@@ -120,6 +122,9 @@ app = FastAPI(
     openapi_tags=OPENAPI_TAGS,
     lifespan=lifespan,
 )
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.exception_handler(StarletteHTTPException)

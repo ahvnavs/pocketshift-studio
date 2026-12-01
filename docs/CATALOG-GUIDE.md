@@ -1,4 +1,4 @@
-# PocketShift Catalog Guide
+# PocketShift v2.0 Catalog & Cloud Lab Guide
 
 All catalog services run via on-demand Docker Compose profiles and consume **0 MB RAM** until installed.
 
@@ -24,8 +24,22 @@ All catalog services run via on-demand Docker Compose profiles and consume **0 M
 ./pocketshift catalog remove postgres
 ```
 
+## Cloud Lab Connection Recipes (`GET /api/cloud/status`)
+- **LocalStack AWS:** `http://localhost:4566` (or `http://aws-mock:4566` from containers). See the **Cloud Lab Connection Recipes** drawer inside Console v2 for copyable AWS CLI & Terraform `endpoints` blocks.
+- **Azurite Azure:** Blob (`10000`), Queue (`10001`), Table (`10002`) with ready-to-copy Azure CLI and Python `BlobServiceClient` snippets.
+- **PostgreSQL & Redis:** Copyable host and in-network connection URIs right inside the Cloud Lab drawer.
+
+## Local AI & MLOps (`./pocketshift ai-status` & `./pocketshift mlops-demo`)
+When `ollama-ai` is installed, pull compact CPU-friendly models:
+```bash
+docker compose -p pocketshift exec ollama-ai ollama pull llama3.2:1b
+docker compose -p pocketshift exec ollama-ai ollama pull qwen2.5:1.5b
+docker compose -p pocketshift exec ollama-ai ollama pull phi3:mini
+```
+Even with `ollama-ai` and `mlflow` idle (0 MB RAM), PocketShift's offline AI Assistant and SQLite MLOps Benchmark Tracker work immediately.
+
 ## Using Incident Lab Safely
-When `incident-lab` is installed, you can trigger safe simulated behaviors without touching your real apps:
+When `incident-lab` is installed, trigger safe simulated behaviors without touching your real apps:
 ```bash
 echo "badroute" > .pocketshift/incident-mode
 ./pocketshift status

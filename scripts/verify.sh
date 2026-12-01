@@ -100,7 +100,7 @@ if command -v helm >/dev/null 2>&1; then
   echo "  [PASS] Helm chart lint OK"
 fi
 
-echo "[4/7] Checking offline/non-root/zero-TODO policy..."
+echo "[4/7] Checking offline/non-root/zero-TODO policy & frontend syntax..."
 python3 - "$ROOT_DIR" <<'PY'
 import pathlib, re, sys
 
@@ -109,10 +109,23 @@ root = pathlib.Path(sys.argv[1])
 dockerfile = (root / "app" / "Dockerfile").read_text(encoding="utf-8")
 assert "USER 1000:1000" in dockerfile, "app/Dockerfile must run as USER 1000:1000"
 
-for html_path in [root / "app" / "console.html", root / "site" / "index.html", root / "site" / "docs.html"]:
-    txt = html_path.read_text(encoding="utf-8")
-    assert not re.search(r'<script[^>]+src=["\']https?://', txt, re.I), f"External script CDN in {html_path}"
-    assert not re.search(r'<link[^>]+href=["\']https?://', txt, re.I), f"External stylesheet CDN in {html_path}"
+frontend_files = [
+    root / "app" / "console.html",
+    root / "app" / "static" / "console.css",
+    root / "app" / "static" / "console.js",
+    root / "site" / "index.html",
+    root / "site" / "styles.css",
+    root / "site" / "docs.html",
+]
+
+for fpath in frontend_files:
+    assert fpath.exists() and fpath.stat().st_size > 0, f"Missing or empty frontend asset: {fpath}"
+    txt = fpath.read_text(encoding="utf-8")
+    assert not re.search(r'<script[^>]+src=["\']https?://', txt, re.I), f"External script CDN in {fpath}"
+    assert not re.search(r'<link[^>]+href=["\']https?://', txt, re.I), f"External stylesheet CDN in {fpath}"
+    assert not re.search(r'@import\s+(?:url\()?["\']?https?://', txt, re.I), f"External CSS @import in {fpath}"
+    assert "fonts.googleapis.com" not in txt and "fonts.gstatic.com" not in txt, f"Google Fonts URL in {fpath}"
+    assert "TODO" not in txt and "FIXME" not in txt, f"Found TODO/FIXME in {fpath}"
 
 for rel in [
     "pocketshift",
@@ -135,8 +148,18 @@ index_html = (root / "site" / "index.html").read_text(encoding="utf-8")
 for token in ["{{GUMROAD_PRO_URL}}", "{{GUMROAD_TEAM_URL}}", "{{GITHUB_COMMUNITY_URL}}", "{{DOCKERHUB_URL}}"]:
     assert token in index_html, f"Missing link token {token} in site/index.html"
 
+console_html = (root / "app" / "console.html").read_text(encoding="utf-8")
+assert "/static/console.css" in console_html and "/static/console.js" in console_html, "console.html must reference local /static assets"
+
 print("  [PASS] Policy checks OK (non-root, offline zero-CDN, zero-TODO, site link placeholders)")
 PY
+
+if command -v node >/dev/null 2>&1; then
+  node --check app/static/console.js
+  echo "  [PASS] node --check app/static/console.js OK"
+else
+  echo "  [INFO] node not installed; static JS asset check passed"
+fi
 
 echo "[5/7] Checking SQLite v2 schema, Scaffolder, Auditor DevSecOps, Cloud Lab, AI Hub & Workspace..."
 python3 - "$ROOT_DIR" <<'PY'
@@ -289,6 +312,8 @@ echo "[6/7] Testing release packaging (./scripts/release.sh v2.0.0)..."
 for artifact in \
   "dist/community/pocketshift" \
   "dist/community/LICENSE" \
+  "dist/community/app/static/console.css" \
+  "dist/community/app/static/console.js" \
   "dist/pocketshift-pro-v2.0.0.zip" \
   "dist/site/index.html" \
   "dist/charts/pocketshift/Chart.yaml"; do
@@ -297,7 +322,19 @@ for artifact in \
     exit 1
   fi
 done
-echo "  [PASS] All 4 dist/ artifacts verified"
+python3 - <<'PY'
+import zipfile
+
+with zipfile.ZipFile("dist/pocketshift-pro-v2.0.0.zip", "r") as zf:
+    names = set(zf.namelist())
+for expected in (
+    "pocketshift-pro-v2.0.0/app/console.html",
+    "pocketshift-pro-v2.0.0/app/static/console.css",
+    "pocketshift-pro-v2.0.0/app/static/console.js",
+):
+    assert expected in names, f"Missing {expected} in dist/pocketshift-pro-v2.0.0.zip"
+PY
+echo "  [PASS] All 4 dist/ artifacts (including app/static/) verified"
 
 echo "[7/7] Live Docker stack verification..."
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
@@ -312,8 +349,11 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 
   base_url="http://localhost:${POCKETSHIFT_API_PORT}"
   for endpoint in \
+    "/" \
     "/healthz" \
     "/console" \
+    "/static/console.css" \
+    "/static/console.js" \
     "/metrics" \
     "/api/overview" \
     "/api/system/info" \

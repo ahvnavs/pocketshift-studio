@@ -1,524 +1,563 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PocketShift Web Console</title>
-  <style>
-    :root {
-      --bg: #0c1017;
-      --surface: #151b26;
-      --surface-2: #1c2433;
-      --border: #2a3447;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #ee0000;
-      --accent-soft: rgba(238, 0, 0, 0.14);
-      --blue: #388bfd;
-      --green: #2ea043;
-      --yellow: #d29922;
-      --red: #f85149;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: var(--sans);
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 24px;
-      background: #090d13;
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 20;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 1.05rem;
-    }
-    .logo-mark {
-      width: 28px;
-      height: 28px;
-      border-radius: 6px;
-      background: linear-gradient(135deg, #ee0000, #9b0000);
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 0.9rem;
-      color: #fff;
-    }
-    .badges {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-    }
-    .pill.state { border-color: var(--blue); color: #79c0ff; }
-    .pill.pro { border-color: #a371f7; color: #d2a8ff; }
-    .pill.community { border-color: var(--green); color: #56d364; }
-    .switcher {
-      display: inline-flex;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 3px;
-      gap: 4px;
-    }
-    .switcher button {
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      padding: 6px 14px;
-      border-radius: 6px;
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 0.85rem;
-    }
-    .switcher button.active {
-      background: var(--accent);
-      color: #fff;
-    }
-    main {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 24px;
-    }
-    .view { display: none; }
-    .view.active { display: block; }
-    .banner {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-left: 4px solid var(--blue);
-      border-radius: 8px;
-      padding: 16px 20px;
-      margin-bottom: 24px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-    }
-    h2 {
-      font-size: 1.1rem;
-      margin: 0 0 12px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-      gap: 16px;
-      margin-bottom: 28px;
-    }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-    }
-    .card-title { font-weight: 700; font-size: 0.98rem; }
-    .card-sub { font-size: 0.82rem; color: var(--muted); }
-    .status-dot {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--muted);
-    }
-    .dot.ok { background: var(--green); }
-    .dot.warn { background: var(--yellow); }
-    .dot.lock { background: #a371f7; }
-    code, pre {
-      font-family: var(--mono);
-      background: #090d13;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-    }
-    code { padding: 2px 6px; font-size: 0.8rem; color: #a5d6ff; }
-    pre { padding: 12px; overflow-x: auto; font-size: 0.82rem; margin: 8px 0 0; }
-    .btn {
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      padding: 7px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 0.82rem;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .btn:hover { border-color: var(--blue); }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .btn.pro-btn { background: rgba(163, 113, 247, 0.16); border-color: #a371f7; color: #d2a8ff; }
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 18px;
-      margin-bottom: 24px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.85rem;
-      margin-top: 12px;
-    }
-    th, td {
-      text-align: left;
-      padding: 10px 8px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-    }
-    th { color: var(--muted); font-weight: 600; }
-    .sev-HIGH { color: var(--red); font-weight: 700; }
-    .sev-MEDIUM { color: var(--yellow); font-weight: 700; }
-    .sev-LOW { color: #79c0ff; font-weight: 700; }
-    textarea {
-      width: 100%;
-      min-height: 90px;
-      background: #090d13;
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 8px;
-      padding: 10px;
-      font-family: var(--mono);
-      font-size: 0.82rem;
-      resize: vertical;
-    }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .tabs { display: flex; gap: 8px; margin: 14px 0 10px; }
-    .tab-btn {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      padding: 6px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 0.82rem;
-      font-weight: 600;
-    }
-    .tab-btn.active { border-color: var(--blue); color: #fff; }
-    .muted { color: var(--muted); font-size: 0.85rem; }
-  </style>
+  <title>PocketShift v2.0 — Local Cloud, DevOps &amp; AI Console</title>
+  <link rel="stylesheet" href="/static/console.css" />
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <div class="logo-mark">PS</div>
-      <span>PocketShift Console</span>
-      <span class="pill" id="versionPill">v1.0.0</span>
-    </div>
-    <div class="badges">
-      <span class="pill state" id="stateBadge">State: ...</span>
-      <span class="pill" id="editionBadge">Edition: ...</span>
-      <div class="switcher" role="tablist" aria-label="Perspective Switcher">
-        <button id="btnDev" class="active" onclick="switchView('dev')">Developer</button>
-        <button id="btnAdmin" onclick="switchView('admin')">Admin / Ops</button>
-      </div>
-    </div>
-  </header>
-
-  <main>
-    <!-- DEVELOPER VIEW -->
-    <section id="viewDev" class="view active">
-      <div class="banner">
-        <div>
-          <strong id="stateHeadline">Workspace Analysis</strong>
-          <div class="muted" id="stateDetail">Loading environment summary...</div>
-        </div>
-        <div class="row">
-          <button class="btn" onclick="refreshAll()">Refresh Status</button>
-          <a class="btn" id="linkProm" href="http://localhost:9090" target="_blank" rel="noopener">Prometheus</a>
-          <a class="btn" id="linkGrafana" href="http://localhost:3000" target="_blank" rel="noopener">Grafana</a>
+  <div class="app-shell">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="logo-mark">PS</div>
+        <div class="brand-text">
+          <div class="brand-name">PocketShift</div>
+          <div class="brand-sub">Control Plane <span id="versionPill" class="version-tag">v2.0.0</span></div>
         </div>
       </div>
 
-      <h2>Visual Topology</h2>
-      <div class="grid" id="topologyGrid"></div>
-
-      <h2>OperatorHub Service Catalog (0 MB RAM until installed)</h2>
-      <div class="grid" id="catalogGrid"></div>
-    </section>
-
-    <!-- ADMIN / OPS VIEW -->
-    <section id="viewAdmin" class="view">
-      <div class="banner">
-        <div>
-          <strong>Cluster &amp; Workspace Operations</strong>
-          <div class="muted">Read-only workspace audit, metrics links, and deterministic RCA runbooks.</div>
-        </div>
-        <div class="row">
-          <a class="btn" id="adminGrafana" href="http://localhost:3000" target="_blank" rel="noopener">Open Grafana Dashboard</a>
-          <a class="btn" id="adminProm" href="http://localhost:9090" target="_blank" rel="noopener">Open Prometheus</a>
-          <a class="btn" href="/metrics" target="_blank" rel="noopener">Raw /metrics</a>
-        </div>
+      <div class="sidebar-section">
+        <div class="nav-label">Developer</div>
+        <button class="nav-item active" data-perspective="dev" data-target="sec-overview">
+          <span class="nav-dot"></span> Overview &amp; Topology
+        </button>
+        <button class="nav-item" data-perspective="dev" data-target="sec-workspace">
+          <span class="nav-dot"></span> Workspace Intelligence
+        </button>
+        <button class="nav-item" data-perspective="dev" data-target="sec-scaffolder">
+          <span class="nav-dot"></span> Scaffolder &amp; Blueprints
+        </button>
+        <button class="nav-item" data-perspective="dev" data-target="sec-catalog">
+          <span class="nav-dot"></span> OperatorHub &amp; Cloud Lab
+        </button>
       </div>
 
-      <div class="panel">
-        <div class="card-top">
-          <div>
-            <h2>Security &amp; Reliability Audit</h2>
-            <div class="muted" id="auditSummary">Click "Run Audit" to inspect /workspace read-only.</div>
+      <div class="sidebar-section">
+        <div class="nav-label">Admin / Ops</div>
+        <button class="nav-item" data-perspective="admin" data-target="sec-audit">
+          <span class="nav-dot"></span> DevSecOps Auditor
+        </button>
+        <button class="nav-item" data-perspective="admin" data-target="sec-rca">
+          <span class="nav-dot"></span> Incident RCA &amp; Logs
+        </button>
+        <button class="nav-item" data-perspective="admin" data-target="sec-timeline">
+          <span class="nav-dot"></span> Live Timeline &amp; Metrics
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="nav-label">AI &amp; MLOps</div>
+        <button class="nav-item" data-perspective="ai" data-target="sec-ai-hub">
+          <span class="nav-dot"></span> AI Hub &amp; Assistant
+        </button>
+        <button class="nav-item" data-perspective="ai" data-target="sec-mlops">
+          <span class="nav-dot"></span> MLOps Benchmarks
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sys-mini" id="sidebarSysMeta">
+          <div class="sys-mini-row"><span>Workspace</span><strong>Read-Only (:ro)</strong></div>
+          <div class="sys-mini-row"><span>Core Cap</span><strong>&le; 256 MB / svc</strong></div>
+        </div>
+        <button class="btn btn-ghost btn-full" id="openCmdPaletteSide" type="button">
+          <span>Command Palette</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Shell -->
+    <div class="main-wrap">
+      <!-- Top Status Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="Toggle Menu">&#9776;</button>
+          <div class="perspective-switcher" role="tablist" aria-label="Perspective Switcher">
+            <button class="persp-btn active" data-switch-persp="dev" type="button">Developer</button>
+            <button class="persp-btn" data-switch-persp="admin" type="button">Admin / Ops</button>
+            <button class="persp-btn" data-switch-persp="ai" type="button">AI &amp; MLOps</button>
           </div>
-          <button class="btn primary" onclick="runAudit()">Run Audit</button>
-        </div>
-        <div id="auditTableWrap"></div>
-      </div>
-
-      <div class="panel">
-        <h2>Interactive Incident Simulator &amp; Log Troubleshooter</h2>
-        <div class="row" style="margin-bottom: 12px;">
-          <button class="btn" onclick="runDiagnose('CrashLoopBackOff')">CrashLoopBackOff</button>
-          <button class="btn" onclick="runDiagnose('OOMKilled')">OOMKilled</button>
-          <button class="btn" onclick="runDiagnose('ImagePullBackOff')">ImagePullBackOff</button>
-          <button class="btn" onclick="runDiagnose('BadRoute')">BadRoute</button>
-          <button class="btn" onclick="runDiagnose('StorageAuthFailure')">StorageAuthFailure</button>
-          <button class="btn" onclick="runDiagnose('LLMLatencySpike')">LLMLatencySpike</button>
-        </div>
-        <textarea id="customLogs" placeholder="Or paste raw Kubernetes/Docker/Cloud logs here and click Diagnose Custom Logs..."></textarea>
-        <div class="row" style="margin-top: 10px;">
-          <button class="btn primary" onclick="diagnoseCustom()">Diagnose Custom Logs</button>
-          <button class="btn" id="copyRunbookBtn" onclick="copyRunbook()" disabled>Copy Runbook</button>
-          <span class="muted" id="copyStatus"></span>
         </div>
 
-        <div id="rcaResult" style="display:none; margin-top: 16px;">
-          <div class="card-top">
-            <div>
-              <strong id="rcaTitle"></strong>
-              <div class="muted" id="rcaRoot"></div>
-            </div>
-            <span class="pill" id="rcaSeverity"></span>
-          </div>
-          <div class="tabs">
-            <button class="tab-btn active" id="tabBeginner" onclick="switchRcaTab('beginner')">Beginner Guide</button>
-            <button class="tab-btn" id="tabEngineer" onclick="switchRcaTab('engineer')">Engineer CLI</button>
-          </div>
-          <div id="panelBeginner" class="panel" style="margin-bottom:0; background:#090d13;"></div>
-          <div id="panelEngineer" class="panel" style="margin-bottom:0; background:#090d13; display:none;"></div>
+        <div class="topbar-right">
+          <span class="pill state-pill" id="stateBadge" title="Detected Workspace State">State: ...</span>
+          <span class="pill edition-pill" id="editionBadge" title="PocketShift Edition">PRO</span>
+          <span class="pill host-pill" id="hostDbBadge" title="Host OS &amp; SQLite Database Status">Host: ... | DB: ...</span>
+          <span class="pill sse-pill" id="sseBadge" title="Live SSE Stream Status">
+            <span class="pulse-dot" id="sseDot"></span>
+            <span id="sseLabel">Live</span>
+          </span>
+          <button class="icon-btn" id="cmdPaletteBtn" type="button" title="Command Palette (Ctrl+K)">
+            <kbd>Ctrl+K</kbd>
+          </button>
+          <button class="icon-btn" id="themeToggleBtn" type="button" title="Toggle Dark / Light Theme" aria-label="Toggle Theme">
+            <span id="themeIcon">&#9790;</span>
+          </button>
+          <button class="btn btn-sm" id="refreshAllBtn" type="button">Refresh</button>
         </div>
-      </div>
-    </section>
-  </main>
+      </header>
 
-  <script>
-    let latestRunbook = "";
-
-    function switchView(mode) {
-      document.getElementById("viewDev").classList.toggle("active", mode === "dev");
-      document.getElementById("viewAdmin").classList.toggle("active", mode === "admin");
-      document.getElementById("btnDev").classList.toggle("active", mode === "dev");
-      document.getElementById("btnAdmin").classList.toggle("active", mode === "admin");
-    }
-
-    function switchRcaTab(tab) {
-      const isBeginner = tab === "beginner";
-      document.getElementById("tabBeginner").classList.toggle("active", isBeginner);
-      document.getElementById("tabEngineer").classList.toggle("active", !isBeginner);
-      document.getElementById("panelBeginner").style.display = isBeginner ? "block" : "none";
-      document.getElementById("panelEngineer").style.display = isBeginner ? "none" : "block";
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    async function loadOverview() {
-      const res = await fetch("/api/overview");
-      const data = await res.json();
-      document.getElementById("stateBadge").textContent = "State: " + data.env_state;
-      const edPill = document.getElementById("editionBadge");
-      edPill.textContent = "Edition: " + data.edition.toUpperCase();
-      edPill.className = "pill " + (data.edition === "pro" ? "pro" : "community");
-
-      const messages = {
-        BLANK: "Blank folder detected. Run './pocketshift new-app' to scaffold a sample app inside .pocketshift/sample-app/.",
-        EXISTING_PROJECT: "Existing project detected (mounted read-only). Run './pocketshift new-app' for a non-destructive blueprint.",
-        ACTIVE_ENV: "Active containers/cluster detected. Inspect topology, audit findings, and live RCA playbooks."
-      };
-      document.getElementById("stateHeadline").textContent = "Detected Workspace State: " + data.env_state;
-      document.getElementById("stateDetail").textContent = messages[data.env_state] || "Ready.";
-
-      document.getElementById("linkProm").href = data.urls.prometheus;
-      document.getElementById("linkGrafana").href = data.urls.grafana;
-      document.getElementById("adminProm").href = data.urls.prometheus;
-      document.getElementById("adminGrafana").href = data.urls.grafana;
-    }
-
-    async function loadTopology() {
-      const res = await fetch("/api/topology");
-      const data = await res.json();
-      const grid = document.getElementById("topologyGrid");
-      grid.innerHTML = data.nodes.map(node => {
-        const isUp = node.status === "healthy" || node.status === "running" || node.group === "app";
-        const dotCls = node.locked ? "lock" : (isUp ? "ok" : "warn");
-        return `
-          <div class="card">
-            <div class="card-top">
+      <main class="content">
+        <!-- ================================================================
+             PERSPECTIVE 1: DEVELOPER
+             ================================================================ -->
+        <section id="view-dev" class="perspective-view active">
+          <!-- Dismissible Beginner Quickstart Banner -->
+          <div class="quickstart-banner" id="quickstartBanner">
+            <div class="quickstart-head">
               <div>
-                <div class="card-title">${escapeHtml(node.label)}</div>
-                <div class="card-sub">Group: ${escapeHtml(node.group)} | RAM: ${escapeHtml(node.ram_cap)}</div>
+                <span class="eyebrow-tag">QUICKSTART GUIDE</span>
+                <h2 class="quickstart-title">Welcome to PocketShift v2.0 Workbench</h2>
+                <p class="muted" id="stateDetail">Inspecting workspace read-only without touching source files...</p>
               </div>
-              <span class="status-dot"><span class="dot ${dotCls}"></span>${escapeHtml(node.status)}</span>
+              <button class="icon-btn" id="dismissQuickstartBtn" type="button" title="Dismiss banner">&times;</button>
             </div>
-            ${node.stack ? `<div class="card-sub">Stack: <code>${escapeHtml(node.stack)}</code></div>` : ""}
+            <div class="quickstart-steps">
+              <button class="qs-step" id="qsInspectBtn" type="button">
+                <span class="qs-num">1</span>
+                <span>
+                  <strong>Inspect Workspace</strong>
+                  <small>Check stack readiness &amp; topology</small>
+                </span>
+              </button>
+              <button class="qs-step" id="qsAuditBtn" type="button">
+                <span class="qs-num">2</span>
+                <span>
+                  <strong>Run Security Audit</strong>
+                  <small>Scan Dockerfiles, K8s &amp; IaC</small>
+                </span>
+              </button>
+              <button class="qs-step" id="qsDemoBtn" type="button">
+                <span class="qs-num">3</span>
+                <span>
+                  <strong>Test RCA / MLOps</strong>
+                  <small>Simulate incident or benchmark AI</small>
+                </span>
+              </button>
+            </div>
           </div>
-        `;
-      }).join("");
-    }
 
-    async function loadCatalog() {
-      const res = await fetch("/api/catalog");
-      const data = await res.json();
-      const grid = document.getElementById("catalogGrid");
-      grid.innerHTML = data.services.map(svc => {
-        const dotCls = svc.locked ? "lock" : (svc.running ? "ok" : "");
-        const actionBlock = svc.locked
-          ? `<span class="btn pro-btn">Unlock Pro ($24)</span>`
-          : `<code>${escapeHtml(svc.running ? svc.remove_cmd : svc.install_cmd)}</code>`;
-        return `
-          <div class="card">
-            <div>
-              <div class="card-top">
-                <div>
-                  <div class="card-title">${escapeHtml(svc.name)}</div>
-                  <div class="card-sub">${escapeHtml(svc.category)} &bull; Cap ${escapeHtml(svc.ram_limit)}</div>
+          <!-- Interactive SVG Topology Map -->
+          <div class="panel" id="sec-overview">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Interactive Cluster &amp; App Topology</h2>
+                <p class="panel-sub">Click any node to inspect live status, port bindings, RAM caps, and connections.</p>
+              </div>
+              <div class="row-actions">
+                <span class="pill" id="topologyCountPill">0 nodes</span>
+                <a class="btn btn-sm" id="linkProm" href="http://localhost:9090" target="_blank" rel="noopener">Prometheus</a>
+                <a class="btn btn-sm" id="linkGrafana" href="http://localhost:3000" target="_blank" rel="noopener">Grafana</a>
+                <a class="btn btn-sm" id="linkDocs" href="/docs" target="_blank" rel="noopener">OpenAPI</a>
+              </div>
+            </div>
+            <div class="topology-layout">
+              <div class="topology-canvas-wrap">
+                <svg id="topologySvg" viewBox="0 0 860 400" class="topology-svg" role="img" aria-label="Interactive Topology Map"></svg>
+                <div class="topology-legend">
+                  <span><i class="leg-dot healthy"></i> Healthy / Running</span>
+                  <span><i class="leg-dot app"></i> Registered App</span>
+                  <span><i class="leg-dot idle"></i> Idle (0 MB RAM)</span>
+                  <span><i class="leg-dot locked"></i> Pro Tier Locked</span>
                 </div>
-                <span class="status-dot"><span class="dot ${dotCls}"></span>${escapeHtml(svc.status)}</span>
               </div>
-              <p class="card-sub" style="margin:10px 0 0;">${escapeHtml(svc.description)}</p>
+              <aside class="node-drawer" id="topologyDrawer">
+                <div class="drawer-empty" id="drawerContent">
+                  <div class="drawer-title">Select a Node</div>
+                  <p class="muted">Click any service or app in the SVG topology graph to inspect its metadata, ports, and CLI commands.</p>
+                </div>
+              </aside>
             </div>
-            <div>${actionBlock}</div>
           </div>
-        `;
-      }).join("");
-    }
 
-    async function runAudit() {
-      document.getElementById("auditSummary").textContent = "Scanning /workspace (read-only)...";
-      const res = await fetch("/api/audit");
-      const data = await res.json();
-      document.getElementById("auditSummary").textContent =
-        `Score: ${data.score}/100 | Files scanned: ${data.scanned_files} | HIGH: ${data.summary.HIGH} | MEDIUM: ${data.summary.MEDIUM} | LOW: ${data.summary.LOW}`;
-      const wrap = document.getElementById("auditTableWrap");
-      if (!data.findings.length) {
-        wrap.innerHTML = `<p class="muted" style="margin-top:12px;">Zero issues found across scanned files.</p>`;
-        return;
-      }
-      wrap.innerHTML = `
-        <table>
-          <thead><tr><th>Severity</th><th>Rule</th><th>File</th><th>Issue &amp; Fix</th></tr></thead>
-          <tbody>
-            ${data.findings.map(f => `
-              <tr>
-                <td class="sev-${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</td>
-                <td><code>${escapeHtml(f.rule)}</code></td>
-                <td><code>${escapeHtml(f.file)}:${f.line}</code></td>
-                <td><div>${escapeHtml(f.message)}</div><div class="muted">${escapeHtml(f.remediation)}</div></td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table>
-      `;
-    }
+          <!-- Workspace Intelligence Card -->
+          <div class="panel" id="sec-workspace">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Workspace Intelligence</h2>
+                <p class="panel-sub">Read-only static analysis of <code id="wsPathLabel">/workspace</code> (zero files modified).</p>
+              </div>
+              <div class="row-actions">
+                <span class="pill ok-pill" id="wsReadOnlyBadge">Read-Only</span>
+                <button class="btn btn-sm" id="refreshWorkspaceBtn" type="button">Re-scan Workspace</button>
+              </div>
+            </div>
+            <div class="ws-grid">
+              <div class="ws-gauge-box">
+                <div class="ring-wrap">
+                  <svg class="ring-svg" viewBox="0 0 120 120">
+                    <circle class="ring-bg" cx="60" cy="60" r="50"></circle>
+                    <circle class="ring-fg" id="wsRingFg" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"></circle>
+                  </svg>
+                  <div class="ring-text">
+                    <strong id="wsScoreVal">--</strong>
+                    <span>Readiness</span>
+                  </div>
+                </div>
+                <div class="ws-stats-mini">
+                  <div><strong id="wsTotalFiles">0</strong><span>Files</span></div>
+                  <div><strong id="wsTotalDirs">0</strong><span>Dirs</span></div>
+                </div>
+              </div>
 
-    async function runDiagnose(scenario, logs) {
-      const res = await fetch("/api/diagnose", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenario: scenario || null, logs: logs || null })
-      });
-      const data = await res.json();
-      latestRunbook = data.markdown_runbook || "";
-      document.getElementById("copyRunbookBtn").disabled = !latestRunbook;
-      document.getElementById("copyStatus").textContent = "";
-      document.getElementById("rcaResult").style.display = "block";
-      document.getElementById("rcaTitle").textContent = data.scenario;
-      document.getElementById("rcaRoot").textContent = data.root_cause;
-      const sev = document.getElementById("rcaSeverity");
-      sev.textContent = data.severity;
-      sev.className = "pill sev-" + data.severity;
+              <div class="ws-meta-col">
+                <div class="meta-block">
+                  <div class="meta-label">Languages &amp; Frameworks</div>
+                  <div class="chip-list" id="wsLangsChips"></div>
+                  <div class="chip-list" id="wsFrameworksChips" style="margin-top:6px;"></div>
+                </div>
+                <div class="meta-block">
+                  <div class="meta-label">Infrastructure &amp; CI/CD Flags</div>
+                  <div class="chip-list" id="wsInfraFlags"></div>
+                </div>
+                <div class="meta-block">
+                  <div class="meta-label">Top File Types</div>
+                  <div class="file-bars" id="wsFileTypes"></div>
+                </div>
+              </div>
 
-      document.getElementById("panelBeginner").innerHTML = `
-        <p style="margin-top:0;">${escapeHtml(data.beginner_guide)}</p>
-        <div class="muted">${escapeHtml(data.ollama_summary)}</div>
-      `;
-      document.getElementById("panelEngineer").innerHTML = `
-        <pre>${escapeHtml((data.engineer_commands || []).join("\n"))}</pre>
-        <ul style="margin:10px 0 0; padding-left:20px;">
-          ${(data.checklist || []).map(c => `<li>${escapeHtml(c)}</li>`).join("")}
-        </ul>
-      `;
-    }
+              <div class="ws-checks-col">
+                <div class="meta-label">Production Readiness Checklist</div>
+                <div class="checklist-box" id="wsChecklist"></div>
+              </div>
+            </div>
+          </div>
 
-    function diagnoseCustom() {
-      const logs = document.getElementById("customLogs").value;
-      runDiagnose("", logs);
-    }
+          <!-- App Scaffolder & DevOps Blueprint Studio -->
+          <div class="panel" id="sec-scaffolder">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">App Scaffolder &amp; DevOps Blueprint Studio</h2>
+                <p class="panel-sub">Scaffold production starters into <code>.pocketshift/apps/</code> or generate hardened Dockerfile, CI/CD, K8s &amp; Terraform files.</p>
+              </div>
+            </div>
 
-    async function copyRunbook() {
-      if (!latestRunbook) return;
-      try {
-        await navigator.clipboard.writeText(latestRunbook);
-        document.getElementById("copyStatus").textContent = "Runbook copied!";
-      } catch (e) {
-        document.getElementById("copyStatus").textContent = "Copy failed in browser; select text manually.";
-      }
-    }
+            <div class="studio-split">
+              <!-- Left: Scaffolder -->
+              <div class="subpanel">
+                <div class="subpanel-title">1. Starter App Scaffolder</div>
+                <div class="template-cards" id="templateCards"></div>
+                <div class="form-row">
+                  <input class="input" id="scaffoldAppName" type="text" placeholder="App name (e.g. billing-api)" value="demo-api" />
+                  <button class="btn primary" id="scaffoldRunBtn" type="button">Scaffold App</button>
+                </div>
+                <div class="result-box hidden" id="scaffoldResult"></div>
+              </div>
 
-    async function refreshAll() {
-      await Promise.all([loadOverview(), loadTopology(), loadCatalog()]);
-    }
+              <!-- Right: Production Blueprints -->
+              <div class="subpanel">
+                <div class="subpanel-title">2. Production Blueprint Generator</div>
+                <div class="form-row">
+                  <select class="input" id="blueprintStack">
+                    <option value="python-fastapi">python-fastapi</option>
+                    <option value="node-express">node-express</option>
+                    <option value="go-service">go-service</option>
+                    <option value="ai-rag-api">ai-rag-api</option>
+                  </select>
+                  <input class="input" id="blueprintAppName" type="text" placeholder="Service name" value="pocketshift-app" />
+                  <button class="btn primary" id="blueprintRunBtn" type="button">Generate Blueprints</button>
+                </div>
+                <div id="blueprintPreview" class="blueprint-preview hidden">
+                  <div class="bp-header">
+                    <span class="muted" id="bpPathMeta"></span>
+                    <button class="btn btn-sm" id="copyBlueprintFileBtn" type="button">Copy Active File</button>
+                  </div>
+                  <div class="file-tabs" id="bpFileTabs"></div>
+                  <pre class="code-viewer" id="bpCodeViewer"></pre>
+                </div>
+              </div>
+            </div>
+          </div>
 
-    refreshAll();
-  </script>
+          <!-- OperatorHub Catalog & Cloud Lab -->
+          <div class="panel" id="sec-catalog">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">OperatorHub Service Catalog</h2>
+                <p class="panel-sub">Zero idle RAM: optional services consume 0 MB until installed via Docker Compose profiles.</p>
+              </div>
+              <div class="filter-pills" id="catalogFilters">
+                <button class="filter-pill active" data-cat-filter="all" type="button">All (7)</button>
+                <button class="filter-pill" data-cat-filter="running" type="button">Running</button>
+                <button class="filter-pill" data-cat-filter="community" type="button">Community</button>
+                <button class="filter-pill" data-cat-filter="pro" type="button">Pro</button>
+              </div>
+            </div>
+            <div class="cards-grid" id="catalogGrid"></div>
+
+            <!-- Expandable Cloud Lab Connection Recipes -->
+            <details class="cloud-lab-drawer" open>
+              <summary class="cloud-lab-summary">
+                <span>Cloud Lab Connection Recipes (LocalStack AWS, Azurite Azure, Postgres &amp; Redis)</span>
+                <span class="pill ok-pill" id="cloudZeroCostBadge">$0 Cloud Spend</span>
+              </summary>
+              <div class="cloud-lab-body" id="cloudLabBody">
+                Loading Cloud Lab probes &amp; connection snippets...
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             PERSPECTIVE 2: ADMIN / OPS
+             ================================================================ -->
+        <section id="view-admin" class="perspective-view">
+          <!-- DevSecOps Auditor & Score Dashboard -->
+          <div class="panel" id="sec-audit">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">DevSecOps Auditor &amp; Score Dashboard</h2>
+                <p class="panel-sub" id="auditSummary">Read-only scan across secrets, Dockerfiles, Compose, Kubernetes, GitHub Actions &amp; Terraform.</p>
+              </div>
+              <div class="row-actions">
+                <button class="btn" id="downloadAuditMdBtn" type="button" disabled>Download Markdown Report</button>
+                <button class="btn primary" id="runAuditBtn" type="button">Run Security Audit</button>
+              </div>
+            </div>
+
+            <div class="audit-dashboard">
+              <div class="audit-score-card">
+                <div class="ring-wrap">
+                  <svg class="ring-svg" viewBox="0 0 120 120">
+                    <circle class="ring-bg" cx="60" cy="60" r="50"></circle>
+                    <circle class="ring-fg" id="auditRingFg" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"></circle>
+                  </svg>
+                  <div class="ring-text">
+                    <strong id="auditScoreVal">--</strong>
+                    <span>Audit Score</span>
+                  </div>
+                </div>
+                <div class="audit-counts" id="auditCountsRow">
+                  <span class="sev-badge sev-HIGH">HIGH: 0</span>
+                  <span class="sev-badge sev-MEDIUM">MED: 0</span>
+                  <span class="sev-badge sev-LOW">LOW: 0</span>
+                </div>
+                <div class="muted" id="auditMetaText" style="font-size:0.78rem; text-align:center;">No audit loaded</div>
+              </div>
+
+              <div class="audit-cats-card">
+                <div class="meta-label">Category Sub-Scores</div>
+                <div class="cat-bars" id="auditCategoryBars"></div>
+              </div>
+            </div>
+
+            <div class="findings-toolbar">
+              <div class="filter-pills" id="severityFilters">
+                <button class="filter-pill active" data-sev="ALL" type="button">All</button>
+                <button class="filter-pill" data-sev="HIGH" type="button">HIGH</button>
+                <button class="filter-pill" data-sev="MEDIUM" type="button">MEDIUM</button>
+                <button class="filter-pill" data-sev="LOW" type="button">LOW</button>
+              </div>
+              <input class="input input-sm" id="findingSearchInput" type="text" placeholder="Filter by rule or file path..." />
+            </div>
+
+            <div class="table-wrap" id="auditTableWrap">
+              <p class="muted">Click "Run Security Audit" or select a persisted run from Audit History below.</p>
+            </div>
+
+            <div class="subpanel" style="margin-top:18px;">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <div class="subpanel-title" style="margin:0;">Persisted Audit History (SQLite)</div>
+                <button class="btn btn-sm" id="refreshAuditHistoryBtn" type="button">Refresh History</button>
+              </div>
+              <div class="table-wrap" id="auditHistoryWrap"></div>
+            </div>
+          </div>
+
+          <!-- Incident Simulator & Custom Log RCA -->
+          <div class="panel" id="sec-rca">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Incident Simulator &amp; Custom Log RCA</h2>
+                <p class="panel-sub">Deterministic offline Root Cause Analysis with Beginner Plain-English Guides &amp; Engineer CLI Runbooks.</p>
+              </div>
+              <div class="row-actions">
+                <button class="btn btn-sm" id="copyRunbookBtn" type="button" disabled>Copy Runbook</button>
+                <button class="btn btn-sm" id="exportDiagMdBtn" type="button" disabled>Export Markdown</button>
+              </div>
+            </div>
+
+            <div class="scenario-row">
+              <button class="btn scenario-btn" data-scenario="CrashLoopBackOff" type="button">CrashLoopBackOff</button>
+              <button class="btn scenario-btn" data-scenario="OOMKilled" type="button">OOMKilled</button>
+              <button class="btn scenario-btn" data-scenario="ImagePullBackOff" type="button">ImagePullBackOff</button>
+              <button class="btn scenario-btn" data-scenario="BadRoute" type="button">BadRoute</button>
+              <button class="btn scenario-btn" data-scenario="StorageAuthFailure" type="button">StorageAuthFailure</button>
+              <button class="btn scenario-btn" data-scenario="LLMLatencySpike" type="button">LLMLatencySpike</button>
+            </div>
+
+            <textarea class="textarea" id="customLogs" placeholder="Or paste raw Kubernetes / Docker / LocalStack / Azurite / Python traceback logs here..."></textarea>
+            <div class="form-row" style="margin-top:10px;">
+              <button class="btn primary" id="diagnoseCustomBtn" type="button">Diagnose Custom Logs</button>
+              <span class="muted" id="diagStatusHint"></span>
+            </div>
+
+            <div id="rcaResult" class="rca-result hidden">
+              <div class="rca-header">
+                <div>
+                  <strong id="rcaTitle"></strong>
+                  <div class="muted" id="rcaRoot"></div>
+                </div>
+                <span class="sev-badge" id="rcaSeverity"></span>
+              </div>
+              <div class="rca-split">
+                <div class="subpanel">
+                  <div class="subpanel-title">Beginner Plain-English Fix</div>
+                  <div id="panelBeginner"></div>
+                </div>
+                <div class="subpanel">
+                  <div class="subpanel-title">Engineer CLI Runbook</div>
+                  <div id="panelEngineer"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="subpanel" style="margin-top:18px;">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <div class="subpanel-title" style="margin:0;">Persisted Diagnosis History</div>
+                <button class="btn btn-sm" id="refreshDiagHistoryBtn" type="button">Refresh</button>
+              </div>
+              <div class="table-wrap" id="diagHistoryWrap"></div>
+            </div>
+          </div>
+
+          <!-- Live Activity Timeline & Observability Links -->
+          <div class="panel" id="sec-timeline">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Live Activity Timeline &amp; Observability</h2>
+                <p class="panel-sub">Real-time SQLite event stream updated automatically via Server-Sent Events (<code>/api/events/stream</code>).</p>
+              </div>
+              <div class="row-actions">
+                <a class="btn btn-sm" id="adminGrafana" href="http://localhost:3000" target="_blank" rel="noopener">Grafana</a>
+                <a class="btn btn-sm" id="adminProm" href="http://localhost:9090" target="_blank" rel="noopener">Prometheus</a>
+                <a class="btn btn-sm" id="adminDocs" href="/docs" target="_blank" rel="noopener">OpenAPI /docs</a>
+                <a class="btn btn-sm" href="/metrics" target="_blank" rel="noopener">Raw /metrics</a>
+              </div>
+            </div>
+
+            <div class="filter-pills" id="eventCategoryFilters" style="margin-bottom:12px;">
+              <button class="filter-pill active" data-evt-cat="" type="button">All Events</button>
+              <button class="filter-pill" data-evt-cat="audit" type="button">Audits</button>
+              <button class="filter-pill" data-evt-cat="diagnose" type="button">Diagnoses</button>
+              <button class="filter-pill" data-evt-cat="new-app" type="button">Scaffolds</button>
+              <button class="filter-pill" data-evt-cat="catalog" type="button">Catalog</button>
+              <button class="filter-pill" data-evt-cat="mlops" type="button">MLOps</button>
+            </div>
+            <div class="timeline-list" id="timelineList"></div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             PERSPECTIVE 3: AI & MLOPS
+             ================================================================ -->
+        <section id="view-ai" class="perspective-view">
+          <!-- AI Provider Status & Local LLM Hub -->
+          <div class="panel" id="sec-ai-hub">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">AI Provider Status &amp; Local LLM Hub</h2>
+                <p class="panel-sub">Offline-first engineering intelligence with optional Ollama local models and safe boolean-only BYOK status.</p>
+              </div>
+              <button class="btn btn-sm" id="refreshAiStatusBtn" type="button">Refresh AI Status</button>
+            </div>
+
+            <div class="ai-status-grid" id="aiStatusGrid"></div>
+
+            <div class="subpanel" style="margin-top:14px;">
+              <div class="subpanel-title">Recommended Lightweight CPU Models (Ollama)</div>
+              <div class="cards-grid" id="ollamaModelsGrid"></div>
+            </div>
+
+            <!-- Interactive Ops & Architecture AI Assistant -->
+            <div class="subpanel" style="margin-top:16px;">
+              <div class="panel-head" style="margin-bottom:10px;">
+                <div class="subpanel-title" style="margin:0;">Interactive Ops &amp; Architecture AI Assistant</div>
+                <div class="row-actions">
+                  <label class="muted" for="aiProviderSelect" style="font-size:0.8rem;">Provider:</label>
+                  <select class="input input-sm" id="aiProviderSelect">
+                    <option value="auto">auto (Ollama &rarr; BYOK &rarr; Offline)</option>
+                    <option value="ollama">ollama (Local LLM)</option>
+                    <option value="gemini">gemini (BYOK)</option>
+                    <option value="offline">offline (Deterministic KB)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="prompt-chips">
+                <button class="chip-btn" data-ai-prompt="How do I fix OOMKilled (Exit Code 137) in Kubernetes?" type="button">Fix K8s OOMKilled</button>
+                <button class="chip-btn" data-ai-prompt="How do I configure Terraform with LocalStack S3 and SQS locally?" type="button">Terraform + LocalStack</button>
+                <button class="chip-btn" data-ai-prompt="How should I harden a Dockerfile and GitHub Actions workflow for non-root security?" type="button">Docker Non-Root Hardening</button>
+                <button class="chip-btn" data-ai-prompt="How do Ollama and MLflow integrate with PocketShift MLOps tracking?" type="button">Ollama + MLflow Setup</button>
+              </div>
+
+              <textarea class="textarea" id="aiQuestionInput" placeholder="Ask any Kubernetes, Docker, Terraform, LocalStack, Azurite, or MLOps architecture question..."></textarea>
+              <div class="form-row" style="margin-top:10px;">
+                <input class="input" id="aiContextInput" type="text" placeholder="Optional error log or YAML snippet context..." />
+                <button class="btn primary" id="aiAskBtn" type="button">Ask AI Assistant</button>
+              </div>
+
+              <div class="ai-answer-box hidden" id="aiAnswerBox"></div>
+            </div>
+          </div>
+
+          <!-- MLOps Benchmark & Experiment Tracker -->
+          <div class="panel" id="sec-mlops">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">MLOps Benchmark &amp; Experiment Tracker</h2>
+                <p class="panel-sub">SQLite-persisted prompt evaluations, quality scoring, and latency tracking with optional MLflow integration.</p>
+              </div>
+              <div class="row-actions">
+                <button class="btn btn-sm" id="refreshMlopsBtn" type="button">Refresh Tracker</button>
+                <button class="btn primary" id="runBenchmarkBtn" type="button">Run Local Benchmark</button>
+              </div>
+            </div>
+
+            <div class="kpi-grid" id="mlopsKpis"></div>
+
+            <div class="subpanel" style="margin-top:14px;">
+              <div class="subpanel-title">Custom Benchmark Parameters</div>
+              <div class="form-row">
+                <input class="input" id="benchExpName" type="text" value="pocketshift-devops-eval" placeholder="Experiment name" />
+                <select class="input" id="benchProvider" style="max-width:190px;">
+                  <option value="auto">provider: auto</option>
+                  <option value="offline">provider: offline</option>
+                  <option value="ollama">provider: ollama</option>
+                  <option value="gemini">provider: gemini</option>
+                </select>
+                <input class="input" id="benchPrompt" type="text" placeholder="Optional custom benchmark prompt..." />
+              </div>
+              <div id="benchLatestPreview" class="result-box hidden"></div>
+            </div>
+
+            <div class="subpanel" style="margin-top:14px;">
+              <div class="subpanel-title">Persisted Evaluation Runs</div>
+              <div class="table-wrap" id="mlopsRunsTableWrap"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Ctrl+K Command Palette Modal -->
+  <div class="modal-backdrop hidden" id="cmdModal" role="dialog" aria-modal="true" aria-labelledby="cmdInput">
+    <div class="cmd-modal">
+      <div class="cmd-head">
+        <input class="cmd-input" id="cmdInput" type="text" placeholder="Type a command, perspective, or CLI snippet..." autocomplete="off" />
+        <button class="icon-btn" id="closeCmdBtn" type="button">&times;</button>
+      </div>
+      <div class="cmd-list" id="cmdList"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="/static/console.js"></script>
 </body>
 </html>
