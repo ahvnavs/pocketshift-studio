@@ -16,11 +16,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+import ai_hub
 import auditor
 import catalog
+import cloud_lab
 import db
 import diagnostics
 import models
+import scaffolder
 import workspace
 
 
@@ -35,6 +38,10 @@ OPENAPI_TAGS = [
     {"name": "Catalog", "description": "On-demand zero-idle-RAM service catalog."},
     {"name": "Audit", "description": "Read-only static security and reliability scanning."},
     {"name": "Diagnostics", "description": "Deterministic incident RCA and optional local Ollama enrichment."},
+    {"name": "DevOps", "description": "Production starter scaffolding and hardened DevSecOps blueprint generator."},
+    {"name": "CloudLab", "description": "LocalStack AWS, Azurite Azure, PostgreSQL, and Redis workbench probes and recipes."},
+    {"name": "AI", "description": "Offline-first AI assistant, local Ollama status, and optional BYOK provider detection."},
+    {"name": "MLOps", "description": "SQLite-backed experiment/run tracker, benchmarks, and MLflow integration."},
     {"name": "History", "description": "Persisted audit runs, diagnoses, activity timeline, and SSE stream."},
     {"name": "Exports", "description": "Downloadable Markdown and JSON audit reports and RCA runbooks."},
 ]
@@ -42,6 +49,7 @@ OPENAPI_TAGS = [
 _METRICS_STATE: dict[str, Any] = {
     "http_requests_total": 0,
     "diagnose_requests_total": 0,
+    "blueprints_generated_total": 0,
     "last_audit_score": 100,
     "last_audit_summary": {"HIGH": 0, "MEDIUM": 0, "LOW": 0},
 }
@@ -234,6 +242,12 @@ async def metrics() -> PlainTextResponse:
         "# HELP pocketshift_activity_events_total Total persisted activity events.",
         "# TYPE pocketshift_activity_events_total counter",
         f"pocketshift_activity_events_total {counts.get('activity_events', 0)}",
+        "# HELP pocketshift_ml_runs_total Total persisted MLOps evaluation and model runs.",
+        "# TYPE pocketshift_ml_runs_total counter",
+        f"pocketshift_ml_runs_total {counts.get('ml_runs', 0)}",
+        "# HELP pocketshift_blueprints_generated_total Total hardened DevOps blueprint sets generated.",
+        "# TYPE pocketshift_blueprints_generated_total counter",
+        f"pocketshift_blueprints_generated_total {_METRICS_STATE['blueprints_generated_total']}",
         "# HELP pocketshift_db_healthy SQLite database health status (1 = healthy).",
         "# TYPE pocketshift_db_healthy gauge",
         f"pocketshift_db_healthy {1 if db_status['healthy'] else 0}",
@@ -556,6 +570,79 @@ async def api_export_diagnosis(
         content=row["markdown_runbook"],
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="pocketshift-diagnosis-{diagnosis_id}.md"'},
+    )
+
+
+@app.get("/api/devops/templates", response_model=models.DevOpsTemplatesResponse, tags=["DevOps"])
+async def api_devops_templates() -> dict[str, Any]:
+    return {"templates": scaffolder.list_templates()}
+
+
+@app.post("/api/devops/scaffold", response_model=models.DevOpsScaffoldResponse, tags=["DevOps"])
+async def api_devops_scaffold(req: models.DevOpsScaffoldRequest) -> dict[str, Any]:
+    try:
+        return scaffolder.scaffold_template(req.template, app_name=req.app_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/devops/blueprints", response_model=models.DevOpsBlueprintsResponse, tags=["DevOps"])
+async def api_devops_blueprints(req: models.DevOpsBlueprintsRequest) -> dict[str, Any]:
+    try:
+        result = scaffolder.generate_blueprints(req.stack, app_name=req.app_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _METRICS_STATE["blueprints_generated_total"] += 1
+    return result
+
+
+@app.get("/api/cloud/status", response_model=models.CloudStatusResponse, tags=["CloudLab"])
+async def api_cloud_status() -> dict[str, Any]:
+    return cloud_lab.get_cloud_status()
+
+
+@app.get("/api/ai/status", response_model=models.AIStatusResponse, tags=["AI"])
+async def api_ai_status() -> dict[str, Any]:
+    return ai_hub.get_ai_status()
+
+
+@app.post("/api/ai/assist", response_model=models.AIAssistResponse, tags=["AI"])
+async def api_ai_assist(req: models.AIAssistRequest) -> dict[str, Any]:
+    return await ai_hub.assist(
+        question=req.question,
+        provider=req.provider,
+        context=req.context,
+        model=req.model,
+    )
+
+
+@app.get("/api/mlops/overview", response_model=models.MLOpsOverviewResponse, tags=["MLOps"])
+async def api_mlops_overview(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+    return ai_hub.get_mlops_overview(limit=limit)
+
+
+@app.post("/api/mlops/runs", response_model=models.MLOpsRunResponse, tags=["MLOps"])
+async def api_mlops_runs_create(req: models.MLOpsRunCreateRequest) -> dict[str, Any]:
+    return ai_hub.record_ml_run(
+        experiment_name=req.experiment_name,
+        model_name=req.model_name,
+        provider=req.provider,
+        prompt_preview=req.prompt_preview,
+        latency_ms=req.latency_ms,
+        score=req.score,
+        status=req.status,
+        params=req.params,
+        metrics=req.metrics,
+    )
+
+
+@app.post("/api/mlops/benchmark", response_model=models.MLOpsBenchmarkResponse, tags=["MLOps"])
+async def api_mlops_benchmark(req: models.MLOpsBenchmarkRequest) -> dict[str, Any]:
+    return await ai_hub.run_benchmark(
+        experiment_name=req.experiment_name,
+        prompt=req.prompt,
+        model_name=req.model_name,
+        provider=req.provider,
     )
 
 

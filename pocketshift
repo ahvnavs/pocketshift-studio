@@ -270,8 +270,7 @@ detect_state() {
   fi
 
   if [ "$stack_running" -eq 1 ] && [ -f "$RUNTIME_ENV" ]; then
-    # shellcheck disable=SC1090
-    source "$RUNTIME_ENV"
+    load_runtime_env "$RUNTIME_ENV"
     api_port="${POCKETSHIFT_API_PORT:-8080}"
     prom_port="${POCKETSHIFT_PROM_PORT:-9090}"
     grafana_port="${POCKETSHIFT_GRAFANA_PORT:-3000}"
@@ -281,15 +280,7 @@ detect_state() {
     grafana_port="$(find_free_port "$grafana_port" "$api_port" "$prom_port")"
   fi
 
-  cat > "$RUNTIME_ENV" <<EOF
-POCKETSHIFT_EDITION=$edition
-POCKETSHIFT_ENV_STATE=$env_state
-POCKETSHIFT_API_PORT=$api_port
-POCKETSHIFT_PROM_PORT=$prom_port
-POCKETSHIFT_GRAFANA_PORT=$grafana_port
-POCKETSHIFT_HOST_OS=$host_os
-POCKETSHIFT_CONTAINER_ENGINE=$engine_name
-EOF
+  write_runtime_env "$edition" "$env_state" "$api_port" "$prom_port" "$grafana_port" "$host_os" "$engine_name"
   chmod a+rw "$RUNTIME_ENV" 2>/dev/null || true
 
   export POCKETSHIFT_EDITION="$edition"
@@ -301,13 +292,79 @@ EOF
   export POCKETSHIFT_CONTAINER_ENGINE="$engine_name"
 }
 
-load_runtime_env() {
+_format_env_value() {
+  local v="${1//$'\r'/ }"
+  v="${v//$'\n'/ }"
+  v="${v//\\/\\\\}"
+  v="${v//\"/\\\"}"
+  printf '"%s"' "$v"
+}
+
+write_runtime_env() {
+  local edition="$1"
+  local env_state="$2"
+  local api_port="$3"
+  local prom_port="$4"
+  local grafana_port="$5"
+  local host_os="$6"
+  local engine_name="$7"
   ensure_state_dir
-  if [ -f "$RUNTIME_ENV" ]; then
-    set -a
-    # shellcheck disable=SC1090
-    source "$RUNTIME_ENV"
-    set +a
+  {
+    printf 'POCKETSHIFT_EDITION=%s\n' "$(_format_env_value "$edition")"
+    printf 'POCKETSHIFT_ENV_STATE=%s\n' "$(_format_env_value "$env_state")"
+    printf 'POCKETSHIFT_API_PORT=%s\n' "$(_format_env_value "$api_port")"
+    printf 'POCKETSHIFT_PROM_PORT=%s\n' "$(_format_env_value "$prom_port")"
+    printf 'POCKETSHIFT_GRAFANA_PORT=%s\n' "$(_format_env_value "$grafana_port")"
+    printf 'POCKETSHIFT_HOST_OS=%s\n' "$(_format_env_value "$host_os")"
+    printf 'POCKETSHIFT_CONTAINER_ENGINE=%s\n' "$(_format_env_value "$engine_name")"
+  } > "$RUNTIME_ENV"
+}
+
+load_runtime_env() {
+  local env_file="${1:-$RUNTIME_ENV}"
+  ensure_state_dir
+  if [ -f "$env_file" ]; then
+    local raw_line line key val
+    while IFS= read -r raw_line || [ -n "$raw_line" ]; do
+      line="${raw_line%$'\r'}"
+      line="${line#"${line%%[![:space:]]*}"}"
+      [ -z "$line" ] && continue
+      case "$line" in
+        \#*) continue ;;
+      esac
+      case "$line" in
+        export\ *)
+          line="${line#export }"
+          line="${line#"${line%%[![:space:]]*}"}"
+          ;;
+      esac
+      case "$line" in
+        *=*) ;;
+        *) continue ;;
+      esac
+      key="${line%%=*}"
+      val="${line#*=}"
+      key="${key%"${key##*[![:space:]]}"}"
+      if ! [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+        continue
+      fi
+      val="${val#"${val%%[![:space:]]*}"}"
+      val="${val%"${val##*[![:space:]]}"}"
+      if [ "${#val}" -ge 2 ]; then
+        case "$val" in
+          \"*\")
+            val="${val:1:${#val}-2}"
+            val="${val//\\\"/\"}"
+            val="${val//\\\\/\\}"
+            ;;
+          \'*\')
+            val="${val:1:${#val}-2}"
+            ;;
+        esac
+      fi
+      printf -v "$key" '%s' "$val"
+      export "$key"
+    done < "$env_file"
   fi
   export POCKETSHIFT_EDITION="${POCKETSHIFT_EDITION:-$DEFAULT_EDITION}"
   export POCKETSHIFT_ENV_STATE="${POCKETSHIFT_ENV_STATE:-BLANK}"
@@ -768,6 +825,14 @@ with open(report_path, "w", encoding="utf-8") as f:
     f.write(md)
 
 print(f"Security & Reliability Audit #{data.get('audit_id', '-')} Score: {data.get('score', 100)}/100")
+cats = data.get("category_scores") or {}
+if cats:
+    print(
+        f"Sub-Scores -> Security: {cats.get('security', 100)}/100 | "
+        f"Containers: {cats.get('containers', 100)}/100 | "
+        f"Reliability: {cats.get('reliability', 100)}/100 | "
+        f"Cloud IaC: {cats.get('cloud_iac', 100)}/100"
+    )
 print(f"Totals -> HIGH: {summary.get('HIGH', 0)}, MEDIUM: {summary.get('MEDIUM', 0)}, LOW: {summary.get('LOW', 0)}")
 print("-" * 72)
 if not findings:
@@ -945,6 +1010,132 @@ cmd_status() {
   fi
 }
 
+cmd_scaffold() {
+  load_runtime_env
+  ensure_state_dir
+  local template="${1:-}"
+  local app_name="${2:-}"
+  if [ -z "$template" ]; then
+    log_err "Usage: ./pocketshift scaffold <python-fastapi|node-express|go-service|ai-rag-api> [app-name]"
+    return 1
+  fi
+
+  local base_url="http://localhost:${POCKETSHIFT_API_PORT}"
+  local resp=""
+  if curl -fsS --max-time 2 "${base_url}/healthz" >/dev/null 2>&1; then
+    local payload
+    payload="$(python3 -c 'import json,sys; print(json.dumps({"template": sys.argv[1], "app_name": sys.argv[2] or None}))' "$template" "$app_name")"
+    if ! resp="$(curl -fsS -X POST -H "Content-Type: application/json" -d "$payload" "${base_url}/api/devops/scaffold")"; then
+      log_err "Failed to scaffold template '$template' via API."
+      return 1
+    fi
+  else
+    if ! resp="$(POCKETSHIFT_STATE_DIR="$STATE_DIR" python3 - "$SCRIPT_DIR/app" "$template" "$app_name" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import scaffolder
+try:
+    res = scaffolder.scaffold_template(sys.argv[2], app_name=sys.argv[3] or None)
+    print(json.dumps(res))
+except ValueError as exc:
+    sys.stderr.write(f"ERROR: {exc}\n")
+    sys.exit(1)
+PY
+)"; then
+      return 1
+    fi
+  fi
+
+  python3 - "$resp" <<'PY'
+import json, sys
+data = json.loads(sys.argv[1])
+print(f"Scaffolded '{data['app_name']}' ({data['template']}) -> {data['display_path']}")
+print(f"Files ({len(data['files'])}): {', '.join(data['files'])}")
+print("Next steps:")
+for step in data.get("next_steps", []):
+    print(f"  $ {step}")
+PY
+  log_ok "Starter app scaffolded cleanly inside .pocketshift/apps/ (0 workspace files touched)."
+}
+
+cmd_ai_status() {
+  load_runtime_env
+  ensure_state_dir
+  local base_url="http://localhost:${POCKETSHIFT_API_PORT}"
+  local resp=""
+  if curl -fsS --max-time 2 "${base_url}/healthz" >/dev/null 2>&1; then
+    resp="$(curl -fsS "${base_url}/api/ai/status")"
+  else
+    resp="$(POCKETSHIFT_STATE_DIR="$STATE_DIR" python3 - "$SCRIPT_DIR/app" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import ai_hub
+print(json.dumps(ai_hub.get_ai_status()))
+PY
+)"
+  fi
+
+  python3 - "$resp" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+ollama = d.get("ollama", {})
+byok = d.get("byok", {})
+mlflow = d.get("mlflow", {})
+print(f"PocketShift AI & MLOps Status (Edition: {d.get('edition', 'pro')})")
+print("-" * 72)
+print(f"  Active Provider : {d.get('active_provider', 'offline')} (offline-first={d.get('offline_first', True)})")
+print(f"  Ollama Local    : {'running' if ollama.get('running') else 'idle'} ({ollama.get('url', '')})")
+models = ollama.get("installed_models", [])
+print(f"  Installed Models: {', '.join(models) if models else 'none (CPU-friendly pulls available below)'}")
+print(f"  BYOK Keys       : GEMINI_API_KEY configured={byok.get('gemini', {}).get('configured', False)}, OPENAI_API_KEY configured={byok.get('openai', {}).get('configured', False)}")
+print(f"  MLflow Tracking : {'running' if mlflow.get('running') else 'idle'} ({mlflow.get('host_url', '')})")
+print("\nRecommended Lightweight CPU Models:")
+for m in ollama.get("recommended_models", []):
+    print(f"  - {m['model']} ({m['size_hint']}): {m['pull_cmd']}")
+PY
+}
+
+cmd_mlops_demo() {
+  load_runtime_env
+  local base_url="http://localhost:${POCKETSHIFT_API_PORT}"
+  local payload='{"experiment_name":"pocketshift-devops-eval","provider":"auto"}'
+  local resp
+  if ! resp="$(curl -fsS -X POST -H "Content-Type: application/json" -d "$payload" "${base_url}/api/mlops/benchmark")"; then
+    log_err "Failed to query ${base_url}/api/mlops/benchmark. Is PocketShift running? Try './pocketshift up'."
+    return 1
+  fi
+
+  python3 - "$resp" <<'PY'
+import json, sys
+data = json.loads(sys.argv[1])
+run = data.get("run", {})
+overview = data.get("overview", {})
+print("PocketShift MLOps Benchmark & Tracker Summary")
+print("=" * 72)
+print(
+    f"Recorded Run #{run.get('id')} | Experiment: {run.get('experiment_name')} "
+    f"| Model: {run.get('model_name')} | Provider: {run.get('provider')}"
+)
+print(f"Score: {run.get('score')} | Latency: {run.get('latency_ms')} ms | MLflow Ready: {data.get('mlflow_ready')}")
+print("-" * 72)
+print(
+    f"Totals -> Experiments: {overview.get('total_experiments', 0)}, "
+    f"Runs: {overview.get('total_runs', 0)}, "
+    f"Avg Score: {overview.get('avg_score', 0)}, "
+    f"Avg Latency: {overview.get('avg_latency_ms', 0)} ms"
+)
+print(f"{'ID':<5} {'EXPERIMENT':<24} {'MODEL':<24} {'PROV':<9} {'SCORE':<8} {'LAT(ms)':<8}")
+print("-" * 72)
+for r in overview.get("recent_runs", [])[:10]:
+    print(
+        f"{str(r.get('id')):<5} {str(r.get('experiment_name'))[:23]:<24} "
+        f"{str(r.get('model_name'))[:23]:<24} {str(r.get('provider'))[:8]:<9} "
+        f"{str(r.get('score')):<8} {str(r.get('latency_ms')):<8}"
+    )
+PY
+  log_ok "MLOps benchmark evaluation persisted in SQLite."
+}
+
 cmd_down() {
   load_runtime_env
   detect_compose || { log_err "No supported Compose engine found."; return 1; }
@@ -967,6 +1158,7 @@ Commands:
   doctor                      Verify OS, container engine, Compose, RAM, disk, kubectl, and ports
   up                          Detect state, pick free ports, start core stack
   new-app [path]              Scaffold sample app (BLANK) or non-destructive blueprint (EXISTING_PROJECT)
+  scaffold <tpl> [name]       Scaffold starter (python-fastapi|node-express|go-service|ai-rag-api) in .pocketshift/apps/
   catalog list                Show 7 on-demand services and edition access
   catalog install <service>   Start an on-demand catalog profile
   catalog remove <service>    Stop & remove an on-demand catalog profile (keeps volume)
@@ -974,6 +1166,8 @@ Commands:
   history                     Show recent persisted audits & incident diagnoses from SQLite
   export-audit                Download the latest Markdown audit report into .pocketshift/
   demo                        Run 4 failure simulations against /api/diagnose
+  ai-status                   Show Ollama local AI, optional BYOK flags, and MLflow readiness
+  mlops-demo                  Run a local benchmark against /api/mlops/benchmark and print summary
   status                      Show OS, engine, URLs, container RAM stats, and read-only host alerts
   down                        Stop & remove PocketShift containers (preserves volumes)
 EOF
@@ -986,11 +1180,14 @@ main() {
     doctor)       cmd_doctor "$@" ;;
     up)           cmd_up "$@" ;;
     new-app)      cmd_new_app "$@" ;;
+    scaffold)     cmd_scaffold "$@" ;;
     catalog)      cmd_catalog "$@" ;;
     audit)        cmd_audit "$@" ;;
     history)      cmd_history "$@" ;;
     export-audit) cmd_export_audit "$@" ;;
     demo)         cmd_demo "$@" ;;
+    ai-status)    cmd_ai_status "$@" ;;
+    mlops-demo)   cmd_mlops_demo "$@" ;;
     status)       cmd_status "$@" ;;
     down)         cmd_down "$@" ;;
     help|-h|--help) usage ;;

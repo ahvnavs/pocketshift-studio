@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 MIGRATIONS: list[tuple[int, str, list[str]]] = [
     (
@@ -73,6 +73,38 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
             "CREATE INDEX IF NOT EXISTS idx_audit_runs_created ON audit_runs(created_at DESC)",
             "CREATE INDEX IF NOT EXISTS idx_diagnoses_created ON diagnoses(created_at DESC)",
             "CREATE INDEX IF NOT EXISTS idx_events_category ON activity_events(category, id DESC)",
+        ],
+    ),
+    (
+        2,
+        "Sprint 2 MLOps tracking tables (ml_experiments, ml_runs)",
+        [
+            """
+            CREATE TABLE IF NOT EXISTS ml_experiments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT ''
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS ml_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                experiment_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                model_name TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                prompt_preview TEXT NOT NULL,
+                latency_ms REAL NOT NULL,
+                score REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'completed',
+                params_json TEXT NOT NULL DEFAULT '{}',
+                metrics_json TEXT NOT NULL DEFAULT '{}',
+                FOREIGN KEY(experiment_id) REFERENCES ml_experiments(id) ON DELETE CASCADE
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_ml_runs_experiment ON ml_runs(experiment_id, id DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_ml_runs_created ON ml_runs(created_at DESC)",
         ],
     ),
 ]
@@ -190,13 +222,23 @@ def _parse_db_url() -> dict[str, Any]:
 
 
 def get_counts() -> dict[str, int]:
-    """Return persisted row counts across all 4 core tables."""
-    defaults = {"audit_runs": 0, "diagnoses": 0, "apps": 0, "activity_events": 0}
+    """Return persisted row counts across all core and MLOps tables."""
+    defaults = {
+        "audit_runs": 0,
+        "diagnoses": 0,
+        "apps": 0,
+        "activity_events": 0,
+        "ml_experiments": 0,
+        "ml_runs": 0,
+    }
     try:
         with _connect() as conn:
             for table in defaults:
-                row = conn.execute(f"SELECT COUNT(*) AS cnt FROM {table}").fetchone()
-                defaults[table] = int(row["cnt"]) if row else 0
+                try:
+                    row = conn.execute(f"SELECT COUNT(*) AS cnt FROM {table}").fetchone()
+                    defaults[table] = int(row["cnt"]) if row else 0
+                except sqlite3.Error:
+                    defaults[table] = 0
     except (OSError, sqlite3.Error):
         pass
     return defaults
@@ -698,3 +740,234 @@ def get_latest_event_snapshot() -> dict[str, Any]:
             }
     except (OSError, sqlite3.Error):
         return {"latest_event_id": 0, "latest_event": None}
+
+
+def ensure_ml_experiment(name: str, description: str = "") -> dict[str, Any]:
+    """Get or create an MLOps experiment by unique name."""
+    clean_name = (name or "pocketshift-default").strip() or "pocketshift-default"
+    init_db()
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT id, name, created_at, description FROM ml_experiments WHERE name = ?",
+            (clean_name,),
+        ).fetchone()
+        if row is not None:
+            return {
+                "id": int(row["id"]),
+                "name": row["name"],
+                "created_at": row["created_at"],
+                "description": row["description"],
+            }
+        created_at = utcnow_iso()
+        cur = conn.execute(
+            "INSERT INTO ml_experiments (name, created_at, description) VALUES (?, ?, ?)",
+            (clean_name, created_at, description or f"PocketShift experiment '{clean_name}'"),
+        )
+        conn.commit()
+        return {
+            "id": int(cur.lastrowid or 0),
+            "name": clean_name,
+            "created_at": created_at,
+            "description": description or f"PocketShift experiment '{clean_name}'",
+        }
+
+
+def save_ml_run(
+    *,
+    experiment_name: str,
+    model_name: str,
+    provider: str,
+    prompt_preview: str,
+    latency_ms: float,
+    score: float,
+    status: str = "completed",
+    params: dict[str, Any] | None = None,
+    metrics: dict[str, Any] | None = None,
+    experiment_description: str = "",
+) -> dict[str, Any]:
+    """Persist an MLOps evaluation or model run and emit an activity event."""
+    exp = ensure_ml_experiment(experiment_name, description=experiment_description)
+    created_at = utcnow_iso()
+    clean_preview = (prompt_preview or "")[:180]
+    params_json = json.dumps(params or {})
+    metrics_json = json.dumps(metrics or {})
+
+    with _connect() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO ml_runs (
+                experiment_id, created_at, model_name, provider, prompt_preview,
+                latency_ms, score, status, params_json, metrics_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                exp["id"],
+                created_at,
+                model_name,
+                provider,
+                clean_preview,
+                round(float(latency_ms), 2),
+                round(float(score), 4),
+                status,
+                params_json,
+                metrics_json,
+            ),
+        )
+        run_id = int(cur.lastrowid or 0)
+        conn.execute(
+            """
+            INSERT INTO activity_events (created_at, category, level, title, details)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                created_at,
+                "mlops",
+                "info",
+                f"MLOps run #{run_id} ({model_name}) scored {round(float(score), 2)}",
+                f"experiment={exp['name']}, provider={provider}, latency_ms={round(float(latency_ms), 2)}",
+            ),
+        )
+        conn.commit()
+
+    return {
+        "id": run_id,
+        "experiment_id": exp["id"],
+        "experiment_name": exp["name"],
+        "created_at": created_at,
+        "model_name": model_name,
+        "provider": provider,
+        "prompt_preview": clean_preview,
+        "latency_ms": round(float(latency_ms), 2),
+        "score": round(float(score), 4),
+        "status": status,
+        "params": params or {},
+        "metrics": metrics or {},
+    }
+
+
+def _hydrate_ml_run_row(row: sqlite3.Row) -> dict[str, Any]:
+    try:
+        params = json.loads(row["params_json"])
+    except json.JSONDecodeError:
+        params = {}
+    try:
+        metrics = json.loads(row["metrics_json"])
+    except json.JSONDecodeError:
+        metrics = {}
+    return {
+        "id": int(row["id"]),
+        "experiment_id": int(row["experiment_id"]),
+        "experiment_name": row["experiment_name"],
+        "created_at": row["created_at"],
+        "model_name": row["model_name"],
+        "provider": row["provider"],
+        "prompt_preview": row["prompt_preview"],
+        "latency_ms": float(row["latency_ms"]),
+        "score": float(row["score"]),
+        "status": row["status"],
+        "params": params,
+        "metrics": metrics,
+    }
+
+
+def list_ml_experiments() -> list[dict[str, Any]]:
+    """Return all MLOps experiments with run counts."""
+    init_db()
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT e.id, e.name, e.created_at, e.description,
+                   COUNT(r.id) AS run_count,
+                   MAX(r.created_at) AS last_run_at,
+                   AVG(r.score) AS avg_score
+            FROM ml_experiments e
+            LEFT JOIN ml_runs r ON r.experiment_id = e.id
+            GROUP BY e.id
+            ORDER BY e.id DESC
+            """
+        ).fetchall()
+        return [
+            {
+                "id": int(row["id"]),
+                "name": row["name"],
+                "created_at": row["created_at"],
+                "description": row["description"],
+                "run_count": int(row["run_count"] or 0),
+                "last_run_at": row["last_run_at"],
+                "avg_score": round(float(row["avg_score"]), 4) if row["avg_score"] is not None else None,
+            }
+            for row in rows
+        ]
+
+
+def list_ml_runs(limit: int = 25, experiment_name: str | None = None) -> tuple[list[dict[str, Any]], int]:
+    """Return recent persisted MLOps runs and total count."""
+    init_db()
+    with _connect() as conn:
+        if experiment_name:
+            total_row = conn.execute(
+                """
+                SELECT COUNT(*) AS cnt
+                FROM ml_runs r
+                JOIN ml_experiments e ON e.id = r.experiment_id
+                WHERE e.name = ?
+                """,
+                (experiment_name,),
+            ).fetchone()
+            rows = conn.execute(
+                """
+                SELECT r.*, e.name AS experiment_name
+                FROM ml_runs r
+                JOIN ml_experiments e ON e.id = r.experiment_id
+                WHERE e.name = ?
+                ORDER BY r.id DESC
+                LIMIT ?
+                """,
+                (experiment_name, limit),
+            ).fetchall()
+        else:
+            total_row = conn.execute("SELECT COUNT(*) AS cnt FROM ml_runs").fetchone()
+            rows = conn.execute(
+                """
+                SELECT r.*, e.name AS experiment_name
+                FROM ml_runs r
+                JOIN ml_experiments e ON e.id = r.experiment_id
+                ORDER BY r.id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        total = int(total_row["cnt"]) if total_row else 0
+        return [_hydrate_ml_run_row(r) for r in rows], total
+
+
+def get_mlops_summary(limit: int = 20) -> dict[str, Any]:
+    """Return aggregated MLOps experiments, recent runs, average latency, and best run."""
+    init_db()
+    experiments = list_ml_experiments()
+    recent_runs, total_runs = list_ml_runs(limit=limit)
+    with _connect() as conn:
+        agg = conn.execute(
+            "SELECT AVG(latency_ms) AS avg_lat, AVG(score) AS avg_score FROM ml_runs"
+        ).fetchone()
+        best_row = conn.execute(
+            """
+            SELECT r.*, e.name AS experiment_name
+            FROM ml_runs r
+            JOIN ml_experiments e ON e.id = r.experiment_id
+            ORDER BY r.score DESC, r.latency_ms ASC, r.id DESC
+            LIMIT 1
+            """
+        ).fetchone()
+    avg_latency = round(float(agg["avg_lat"]), 2) if agg and agg["avg_lat"] is not None else 0.0
+    avg_score = round(float(agg["avg_score"]), 4) if agg and agg["avg_score"] is not None else 0.0
+    best_run = _hydrate_ml_run_row(best_row) if best_row is not None else None
+    return {
+        "total_experiments": len(experiments),
+        "total_runs": total_runs,
+        "avg_latency_ms": avg_latency,
+        "avg_score": avg_score,
+        "best_run": best_run,
+        "experiments": experiments,
+        "recent_runs": recent_runs,
+    }

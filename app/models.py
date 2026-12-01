@@ -30,6 +30,8 @@ class DbCounts(BaseModel):
     diagnoses: int = 0
     apps: int = 0
     activity_events: int = 0
+    ml_experiments: int = 0
+    ml_runs: int = 0
 
 
 class DbStatusResponse(BaseModel):
@@ -90,6 +92,7 @@ class CatalogResponse(BaseModel):
 class AuditFinding(BaseModel):
     severity: str
     rule: str
+    category: str = "security"
     file: str
     line: int
     message: str
@@ -102,6 +105,7 @@ class AuditResponse(BaseModel):
     workspace: str
     scanned_files: int
     score: int
+    category_scores: dict[str, int] = Field(default_factory=dict)
     summary: dict[str, int]
     findings: list[AuditFinding]
     markdown_report: str
@@ -188,7 +192,7 @@ class ActivityEventItem(BaseModel):
 
 
 class ActivityEventCreateRequest(BaseModel):
-    category: Literal["up", "audit", "diagnose", "new-app", "catalog", "system"] = "system"
+    category: Literal["up", "audit", "diagnose", "new-app", "catalog", "system", "devops", "cloud", "mlops"] = "system"
     level: Literal["info", "warn", "error"] = "info"
     title: str = Field(min_length=1, max_length=240)
     details: str = Field(default="", max_length=2000)
@@ -220,3 +224,148 @@ class WorkspaceSummaryResponse(BaseModel):
     infrastructure: WorkspaceInfrastructure
     readiness_score: int
     readiness_checks: list[dict[str, Any]]
+
+
+class DevOpsTemplateItem(BaseModel):
+    id: str
+    name: str
+    stack: str
+    language: str
+    port: int
+    description: str
+    files: list[str]
+
+
+class DevOpsTemplatesResponse(BaseModel):
+    templates: list[DevOpsTemplateItem]
+
+
+class DevOpsScaffoldRequest(BaseModel):
+    template: str = Field(min_length=1, max_length=64)
+    app_name: str | None = Field(default=None, max_length=64)
+
+
+class DevOpsScaffoldResponse(BaseModel):
+    template: str
+    app_name: str
+    stack: str
+    port: int
+    target_dir: str
+    display_path: str
+    files: list[str]
+    read_only_workspace_untouched: bool
+    next_steps: list[str]
+
+
+class DevOpsBlueprintsRequest(BaseModel):
+    stack: str = Field(default="python-fastapi", min_length=1, max_length=64)
+    app_name: str = Field(default="pocketshift-app", min_length=1, max_length=64)
+
+
+class DevOpsBlueprintsResponse(BaseModel):
+    stack: str
+    app_name: str
+    target_dir: str
+    display_path: str
+    file_list: list[str]
+    files: dict[str, str]
+
+
+class CloudStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    edition: str
+    zero_cloud_cost: bool
+    aws_mock: dict[str, Any]
+    azure_mock: dict[str, Any]
+    data_services: list[dict[str, Any]]
+
+
+class AIStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    edition: str
+    offline_first: bool
+    active_provider: str
+    ollama: dict[str, Any]
+    byok: dict[str, Any]
+    mlflow: dict[str, Any]
+
+
+class AIAssistRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    provider: Literal["auto", "ollama", "gemini", "offline"] = "auto"
+    context: str = Field(default="", max_length=20000)
+    model: str | None = Field(default=None, max_length=128)
+
+
+class AIAssistResponse(BaseModel):
+    provider_requested: str
+    provider_used: str
+    model: str
+    offline_fallback: bool
+    latency_ms: float
+    answer: str
+    recommendations: list[str]
+    commands: list[str]
+
+
+class MLOpsRunCreateRequest(BaseModel):
+    experiment_name: str = Field(default="pocketshift-devops-eval", min_length=1, max_length=120)
+    model_name: str = Field(default="pocketshift-offline-kb", min_length=1, max_length=120)
+    provider: str = Field(default="offline", min_length=1, max_length=64)
+    prompt_preview: str = Field(default="Local evaluation run", max_length=500)
+    latency_ms: float = Field(default=12.0, ge=0.0)
+    score: float = Field(default=90.0, ge=0.0, le=100.0)
+    status: str = Field(default="completed", max_length=32)
+    params: dict[str, Any] = Field(default_factory=dict)
+    metrics: dict[str, Any] = Field(default_factory=dict)
+
+
+class MLOpsRunRecord(BaseModel):
+    id: int
+    experiment_id: int
+    experiment_name: str
+    created_at: str
+    model_name: str
+    provider: str
+    prompt_preview: str
+    latency_ms: float
+    score: float
+    status: str
+    params: dict[str, Any]
+    metrics: dict[str, Any]
+
+
+class MLOpsRunResponse(BaseModel):
+    run: MLOpsRunRecord
+    mlflow_ready: bool
+    mlflow_tracking_url: str | None = None
+
+
+class MLOpsBenchmarkRequest(BaseModel):
+    experiment_name: str = Field(default="pocketshift-devops-eval", min_length=1, max_length=120)
+    prompt: str | None = Field(default=None, max_length=2000)
+    model_name: str | None = Field(default=None, max_length=120)
+    provider: Literal["auto", "ollama", "gemini", "offline"] = "auto"
+
+
+class MLOpsOverviewResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    total_experiments: int
+    total_runs: int
+    avg_latency_ms: float
+    avg_score: float
+    best_run: MLOpsRunRecord | None = None
+    experiments: list[dict[str, Any]]
+    recent_runs: list[MLOpsRunRecord]
+    readiness: dict[str, Any]
+
+
+class MLOpsBenchmarkResponse(BaseModel):
+    run: MLOpsRunRecord
+    mlflow_ready: bool
+    mlflow_tracking_url: str | None = None
+    answer_preview: str
+    overview: MLOpsOverviewResponse
