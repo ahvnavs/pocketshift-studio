@@ -36,6 +36,31 @@ CONSOLE_PATH = APP_DIR / "console.html"
 STATIC_DIR = APP_DIR / "static"
 START_MONOTONIC = time.monotonic()
 
+BRAND_LOGO_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
+    '<path fill="#070A10" d="M0 0h512v512H0z"/>'
+    '<circle cx="256" cy="256" r="216" fill="none" stroke="#F472B6" stroke-width="14"/>'
+    '<g transform="translate(256,256)">'
+    '<circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/>'
+    '<g transform="rotate(60)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>'
+    '<g transform="rotate(120)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>'
+    '<g transform="rotate(180)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>'
+    '<g transform="rotate(240)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>'
+    '<g transform="rotate(300)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>'
+    '</g></svg>'
+)
+
+
+def _ensure_branding_asset() -> None:
+    try:
+        branding_dir = db.get_state_dir() / "branding"
+        branding_dir.mkdir(parents=True, exist_ok=True)
+        logo_path = branding_dir / "logo.svg"
+        if not logo_path.exists():
+            logo_path.write_text(BRAND_LOGO_SVG + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
 OPENAPI_TAGS = [
     {"name": "System", "description": "Control Plane health, Prometheus /metrics, runtime metadata, and workspace inspection."},
     {"name": "IAM & RBAC", "description": "Global authentication, session lifecycle, and RBAC user administration (cluster-admin, developer, viewer)."},
@@ -104,6 +129,7 @@ def _runtime_metadata() -> dict[str, Any]:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    _ensure_branding_asset()
     telemetry.install_logging_handler()
     if db.init_db():
         auth_info = auth.bootstrap_auth()
@@ -193,6 +219,7 @@ async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSO
 _PUBLIC_PATHS = {
     "/",
     "/console",
+    "/favicon.ico",
     "/healthz",
     "/metrics",
     "/docs",
@@ -872,6 +899,11 @@ def _render_console() -> HTMLResponse:
     if CONSOLE_PATH.exists():
         return HTMLResponse(CONSOLE_PATH.read_text(encoding="utf-8"))
     return HTMLResponse("<h1>PocketShift Console Missing</h1>", status_code=500)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon() -> Response:
+    return Response(content='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="#070A10" d="M0 0h512v512H0z"/><circle cx="256" cy="256" r="216" fill="none" stroke="#F472B6" stroke-width="14"/><g transform="translate(256,256)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/><g transform="rotate(60)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g><g transform="rotate(120)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g><g transform="rotate(180)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g><g transform="rotate(240)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g><g transform="rotate(300)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g></g></svg>', media_type="image/svg+xml")
 
 
 @app.get("/", response_class=HTMLResponse, tags=["System"])

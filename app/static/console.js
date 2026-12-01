@@ -58,13 +58,13 @@
   const SEV_PENALTY = { HIGH: 15, MEDIUM: 7, LOW: 2 };
 
   const RBAC_MATRIX = [
-    { capability: "Inspect Topology, Catalog, Cloud Lab & Integrations", admin: true, dev: true, viewer: true },
-    { capability: "View Observability Metrics, Structured Logs & SSE", admin: true, dev: true, viewer: true },
-    { capability: "View Audit/Diagnosis History & Download Exports", admin: true, dev: true, viewer: true },
-    { capability: "Scaffold Workloads & Generate IaC Blueprints", admin: true, dev: true, viewer: false },
-    { capability: "Execute DevSecOps Policy Scans (POST /api/audit)", admin: true, dev: true, viewer: false },
-    { capability: "Run Incident RCA & MLOps AI Benchmarks", admin: true, dev: true, viewer: false },
-    { capability: "Provision & Revoke IAM Users (/api/auth/users)", admin: true, dev: false, viewer: false },
+    { capability: "inspect topology, catalog, cloud lab & integrations", admin: true, dev: true, viewer: true },
+    { capability: "view observability metrics, structured logs & sse", admin: true, dev: true, viewer: true },
+    { capability: "view audit/diagnosis history & download exports", admin: true, dev: true, viewer: true },
+    { capability: "scaffold workloads & generate iac blueprints", admin: true, dev: true, viewer: false },
+    { capability: "execute devsecops policy scans (POST /api/audit)", admin: true, dev: true, viewer: false },
+    { capability: "run incident rca & mlops ai benchmarks", admin: true, dev: true, viewer: false },
+    { capability: "provision & revoke iam users (/api/auth/users)", admin: true, dev: false, viewer: false },
   ];
 
   function $(id) {
@@ -80,12 +80,29 @@
       .replace(/'/g, "&#39;");
   }
 
+  function toLowerUi(val) {
+    const raw = String(val == null ? "" : val);
+    if (!raw) return "";
+    const saved = [];
+    const masked = raw.replace(
+      /\b(?:[A-Z][A-Z0-9]*_[A-Z0-9_]+|CrashLoopBackOff|OOMKilled|ImagePullBackOff|BadRoute|StorageAuthFailure|LLMLatencySpike|SignatureDoesNotMatch)\b/g,
+      function (m) {
+        const idx = saved.length;
+        saved.push(m);
+        return "__ps_tok_" + idx + "__";
+      }
+    ).toLowerCase();
+    return masked.replace(/__ps_tok_(\d+)__/g, function (_m, i) {
+      return saved[Number(i)] || "";
+    });
+  }
+
   function showToast(message, kind) {
     const stack = $("toastStack");
     if (!stack) return;
     const el = document.createElement("div");
     el.className = "toast" + (kind ? " " + kind : "");
-    el.textContent = message;
+    el.textContent = toLowerUi(message);
     stack.appendChild(el);
     setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);
@@ -96,9 +113,9 @@
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
-      showToast((label || "Copied") + " to clipboard");
+      showToast((label || "copied") + " to clipboard");
     } catch (_err) {
-      showToast("Clipboard unavailable; copy manually.", "warn");
+      showToast("clipboard unavailable; copy manually.", "warn");
     }
   }
 
@@ -153,7 +170,7 @@
     if (!resp.ok) {
       if (resp.status === 401 && url !== "/api/auth/login") {
         state.user = null;
-        showAuthGate("Session expired. Sign in again to continue.");
+        showAuthGate("session expired. sign in again to continue.");
       }
       const msg = (data && data.error && data.error.message) || ("HTTP " + resp.status);
       throw new Error(msg);
@@ -185,7 +202,7 @@
       badge.className = "role-pill role-" + role;
     }
     if ($("iamRoleStatusBadge")) {
-      $("iamRoleStatusBadge").textContent = "Active Role: " + role;
+      $("iamRoleStatusBadge").textContent = "active role: " + role;
       $("iamRoleStatusBadge").className = "pill " + (isClusterAdmin() ? "ok-pill" : "warn-pill");
     }
     if ($("navIamLock")) {
@@ -193,7 +210,7 @@
     }
 
     const readOnly = !canMutate();
-    const lockTip = "Read-only role (viewer): mutating actions require developer or cluster-admin";
+    const lockTip = "read-only role (viewer): mutating actions require developer or cluster-admin";
     [
       "scaffoldRunBtn",
       "blueprintRunBtn",
@@ -220,7 +237,7 @@
     });
 
     const adminOnly = !isClusterAdmin();
-    const adminTip = "Restricted to cluster-admin role";
+    const adminTip = "restricted to cluster-admin role";
     ["iamNewUser", "iamNewPass", "iamNewRole", "iamCreateUserBtn", "refreshUsersBtn"].forEach(function (id) {
       const el = $(id);
       if (!el) return;
@@ -234,8 +251,8 @@
     if (notice) {
       if (adminOnly) {
         notice.classList.remove("hidden");
-        notice.innerHTML = "<strong>RBAC Restricted View:</strong> Signed in as <code>" + escapeHtml(role) +
-          "</code>. User directory provisioning and revocation require the <code>cluster-admin</code> role.";
+        notice.innerHTML = "<strong>rbac restricted view:</strong> signed in as <code>" + escapeHtml(role) +
+          "</code>. user directory provisioning and revocation require the <code>cluster-admin</code> role.";
       } else {
         notice.classList.add("hidden");
         notice.innerHTML = "";
@@ -251,7 +268,7 @@
     const btn = $("authSubmitBtn");
     if (errEl) errEl.textContent = "";
     if (!password) {
-      if (errEl) errEl.textContent = "Password is required.";
+      if (errEl) errEl.textContent = "password is required.";
       return;
     }
     if (btn) btn.disabled = true;
@@ -263,11 +280,11 @@
       });
       $("authPass").value = "";
       showAuthenticatedShell(res.user || { username: username, role: "viewer" });
-      showToast("Signed in as " + username + " (" + (res.user && res.user.role ? res.user.role : "session") + ")");
+      showToast("signed in as " + username + " (" + (res.user && res.user.role ? res.user.role : "session") + ")");
       await refreshAll();
       connectSse();
     } catch (err) {
-      if (errEl) errEl.textContent = err.message || "Authentication failed.";
+      if (errEl) errEl.textContent = toLowerUi(err.message || "authentication failed.");
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -280,7 +297,7 @@
       // Proceed to clear local UI session regardless
     }
     state.user = null;
-    showAuthGate("Signed out. Enter credentials to start a new session.");
+    showAuthGate("signed out. enter credentials to start a new session.");
   }
 
   /* ---------- Quickstart & Progress Rings ---------- */
@@ -351,25 +368,25 @@
     }
   }
 
-  /* ---------- Overview & System Info ---------- */
+  /* ---------- overview & system info ---------- */
   async function loadOverview() {
     const data = await fetchJson("/api/overview");
     state.overview = data;
 
     $("versionPill").textContent = "v" + data.version;
-    $("stateBadge").textContent = "State: " + data.env_state;
+    $("stateBadge").textContent = "state: " + data.env_state;
 
     const ed = String(data.edition || "pro").toLowerCase();
     const edBadge = $("editionBadge");
-    edBadge.textContent = ed.toUpperCase();
+    edBadge.textContent = ed;
     edBadge.className = "pill edition-pill " + (ed === "pro" ? "pro" : "community");
 
     const stateHints = {
-      BLANK: "Blank workspace detected. Use Workloads & Scaffolder or './pocketshift new-app' to generate a clean starter in .pocketshift/.",
-      EXISTING_PROJECT: "Existing repository detected (mounted read-only at /workspace:ro). All scans & scaffolds leave your source untouched.",
-      ACTIVE_ENV: "Active container/cluster environment detected. Inspect live topology, observability telemetry, and policy scans.",
+      BLANK: "blank workspace detected. use workloads & scaffolder or './pocketshift new-app' to generate a clean starter in .pocketshift/.",
+      EXISTING_PROJECT: "existing repository detected (mounted read-only at /workspace:ro). all scans & scaffolds leave your source untouched.",
+      ACTIVE_ENV: "active container/cluster environment detected. inspect live topology, observability telemetry, and policy scans.",
     };
-    $("stateDetail").textContent = stateHints[data.env_state] || "Control plane ready.";
+    $("stateDetail").textContent = stateHints[data.env_state] || "control plane ready.";
 
     if (data.urls) {
       $("linkProm").href = data.urls.prometheus || "http://localhost:9090";
@@ -393,9 +410,9 @@
     if (!pill) return;
     const rt = (state.systemInfo && state.systemInfo.runtime) || {};
     const db = (state.systemInfo && state.systemInfo.db) || (state.overview && state.overview.db) || {};
-    const hostLabel = rt.host_os || "linux";
+    const hostLabel = String(rt.host_os || "linux").toLowerCase();
     const dbLabel = db.healthy ? ((db.backend || "sqlite") + " v" + (db.schema_version || 3)) : "db-err";
-    pill.textContent = "Host: " + hostLabel + " | DB: " + dbLabel;
+    pill.textContent = "host: " + hostLabel + " | db: " + dbLabel;
   }
 
   /* ---------- Pure-SVG Visualization 1: Architecture & Auto-Wiring Topology ---------- */
@@ -429,7 +446,7 @@
     if (dbInfo && !nodes.some(function (n) { return n.id === "sqlite-db"; })) {
       nodes.push({
         id: "sqlite-db",
-        label: "SQLite v" + (dbInfo.schema_version || 3),
+        label: "sqlite v" + (dbInfo.schema_version || 3),
         group: "core",
         status: dbInfo.healthy ? "healthy" : "degraded",
         ram_cap: "embedded",
@@ -489,9 +506,9 @@
   }
 
   function nodeColor(node) {
-    if (node.locked) return "var(--violet)";
+    if (node.locked) return "var(--bronze)";
     if (node.status === "healthy" || node.status === "running") return "var(--emerald)";
-    if (node.group === "app") return "var(--sky)";
+    if (node.group === "app") return "var(--rose-gold)";
     return "var(--text-dim)";
   }
 
@@ -580,14 +597,14 @@
     let out =
       "<defs>" +
       '<marker id="topoArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
-      '<path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="rgba(56,189,248,0.75)" /></marker>' +
+      '<path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="rgba(244,114,182,0.78)" /></marker>' +
       "</defs>";
 
-    // Layer labels
-    out += '<text x="16" y="20" fill="var(--text-dim)" font-size="10" font-family="var(--mono)">OBSERVABILITY &amp; CORE CONTROL PLANE</text>';
-    out += '<text x="16" y="256" fill="var(--text-dim)" font-size="10" font-family="var(--mono)">ON-DEMAND SERVICE CATALOG &amp; CLOUD / AI STACK</text>';
+    // layer labels
+    out += '<text x="16" y="20" fill="var(--text-dim)" font-size="10" font-family="var(--mono)">observability &amp; core control plane</text>';
+    out += '<text x="16" y="256" fill="var(--text-dim)" font-size="10" font-family="var(--mono)">on-demand service catalog &amp; cloud / ai stack</text>';
 
-    // Directional wiring lines
+    // directional wiring lines
     edges.forEach(function (e) {
       const a = pos[e.from];
       const b = pos[e.to];
@@ -599,11 +616,11 @@
         '" marker-end="url(#topoArrow)" />';
       if (e.label) {
         out += '<text x="' + mx + '" y="' + (my + 2) + '" text-anchor="middle" fill="var(--text-muted)" font-size="9" font-family="var(--mono)">' +
-          escapeHtml(e.label) + "</text>";
+          escapeHtml(toLowerUi(e.label)) + "</text>";
       }
     });
 
-    // Nodes with geometric shapes + pinned image version badge
+    // nodes with geometric shapes + pinned image version badge
     nodes.forEach(function (n) {
       const p = pos[n.id];
       if (!p) return;
@@ -614,14 +631,14 @@
       const color = nodeColor(n);
       const selCls = state.selectedNodeId === n.id ? " selected" : "";
       const shape = shapeKindForNode(n);
-      const stroke = state.selectedNodeId === n.id ? "var(--sky)" : "rgba(148,163,184,0.34)";
-      const subMeta = (n.port ? ":" + n.port : n.status) + (n.ram_cap ? " \u2022 " + n.ram_cap : "");
+      const stroke = state.selectedNodeId === n.id ? "var(--rose-gold)" : "rgba(226,232,240,0.22)";
+      const subMeta = (n.port ? ":" + n.port : toLowerUi(n.status)) + (n.ram_cap ? " \u2022 " + toLowerUi(n.ram_cap) : "");
 
       out += '<g class="topo-node' + selCls + '" data-node-id="' + escapeHtml(n.id) + '">';
       out += drawNodeShapeSvg(shape, p.x, p.y, w, h, stroke);
       out += '<circle cx="' + (x + 16) + '" cy="' + (y + 17) + '" r="4.2" fill="' + color + '" />';
       out += '<text x="' + (x + 25) + '" y="' + (y + 20) + '" fill="var(--text)" font-size="10.8" font-weight="700">' +
-        escapeHtml(String(n.label).slice(0, 17)) + "</text>";
+        escapeHtml(toLowerUi(n.label).slice(0, 17)) + "</text>";
       out += '<text x="' + (x + 14) + '" y="' + (y + 36) + '" fill="var(--text-muted)" font-size="9" font-family="var(--mono)">' +
         escapeHtml(subMeta.slice(0, 22)) + "</text>";
 
@@ -629,9 +646,9 @@
         const tagTxt = String(n.version).slice(0, 10);
         const tagW = Math.max(36, tagTxt.length * 6 + 10);
         out += '<rect x="' + (x + w - tagW - 4) + '" y="' + (y - 7) + '" width="' + tagW +
-          '" height="14" rx="7" fill="var(--bg)" stroke="rgba(56,189,248,0.45)" stroke-width="1" />';
+          '" height="14" rx="7" fill="var(--bg)" stroke="rgba(251,146,60,0.48)" stroke-width="1" />';
         out += '<text x="' + (x + w - tagW / 2 - 4) + '" y="' + (y + 3) +
-          '" text-anchor="middle" fill="var(--sky)" font-size="8.2" font-family="var(--mono)">' + escapeHtml(tagTxt) + "</text>";
+          '" text-anchor="middle" fill="var(--bronze)" font-size="8.2" font-family="var(--mono)">' + escapeHtml(tagTxt) + "</text>";
       }
       out += "</g>";
     });
@@ -681,47 +698,47 @@
     let cmdBlock = "";
     if (svc && !svc.locked) {
       const cmd = svc.running ? svc.remove_cmd : svc.install_cmd;
-      cmdBlock = '<div style="margin-top:6px;"><div class="meta-label">CLI Command</div>' +
+      cmdBlock = '<div style="margin-top:6px;"><div class="meta-label">cli command</div>' +
         '<div class="copy-cmd-row"><code>' + escapeHtml(cmd) + '</code>' +
-        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(cmd) + '" type="button">Copy</button></div></div>';
+        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(cmd) + '" type="button">copy</button></div></div>';
     } else if (svc && svc.locked) {
-      cmdBlock = '<div style="margin-top:6px;"><span class="btn pro-btn btn-sm">Pro Profile ($24)</span></div>';
+      cmdBlock = '<div style="margin-top:6px;"><span class="btn pro-btn btn-sm">pro profile ($24)</span></div>';
     }
 
     drawer.innerHTML =
-      '<div class="drawer-title">' + escapeHtml(node.label) + "</div>" +
-      '<div class="drawer-kv"><span>Node ID</span><code>' + escapeHtml(node.id) + "</code></div>" +
-      '<div class="drawer-kv"><span>Layer</span><strong>' + escapeHtml(node.group) + "</strong></div>" +
-      '<div class="drawer-kv"><span>Status</span><strong>' + escapeHtml(node.status) + "</strong></div>" +
-      '<div class="drawer-kv"><span>Memory Cap</span><strong>' + escapeHtml(node.ram_cap || "n/a") + "</strong></div>" +
-      (node.version ? '<div class="drawer-kv"><span>Pinned Tag</span><code>' + escapeHtml(node.version) + "</code></div>" : "") +
-      (node.port ? '<div class="drawer-kv"><span>Host Port</span><code>:' + escapeHtml(node.port) + "</code></div>" : "") +
-      (node.internal_endpoint ? '<div class="drawer-kv"><span>Internal DNS</span><code>' + escapeHtml(node.internal_endpoint) + "</code></div>" : "") +
-      (node.stack ? '<div class="drawer-kv"><span>Stack</span><code>' + escapeHtml(node.stack) + "</code></div>" : "") +
-      (node.db_path ? '<div class="drawer-kv"><span>SQLite Path</span><code>' + escapeHtml(node.db_path) + "</code></div>" : "") +
+      '<div class="drawer-title">' + escapeHtml(toLowerUi(node.label)) + "</div>" +
+      '<div class="drawer-kv"><span>node id</span><code>' + escapeHtml(node.id) + "</code></div>" +
+      '<div class="drawer-kv"><span>layer</span><strong>' + escapeHtml(toLowerUi(node.group)) + "</strong></div>" +
+      '<div class="drawer-kv"><span>status</span><strong>' + escapeHtml(toLowerUi(node.status)) + "</strong></div>" +
+      '<div class="drawer-kv"><span>memory cap</span><strong>' + escapeHtml(toLowerUi(node.ram_cap || "n/a")) + "</strong></div>" +
+      (node.version ? '<div class="drawer-kv"><span>pinned tag</span><code>' + escapeHtml(node.version) + "</code></div>" : "") +
+      (node.port ? '<div class="drawer-kv"><span>host port</span><code>:' + escapeHtml(node.port) + "</code></div>" : "") +
+      (node.internal_endpoint ? '<div class="drawer-kv"><span>internal dns</span><code>' + escapeHtml(node.internal_endpoint) + "</code></div>" : "") +
+      (node.stack ? '<div class="drawer-kv"><span>stack</span><code>' + escapeHtml(node.stack) + "</code></div>" : "") +
+      (node.db_path ? '<div class="drawer-kv"><span>sqlite path</span><code>' + escapeHtml(node.db_path) + "</code></div>" : "") +
       (envHints.length
-        ? '<div style="margin-top:4px;"><div class="meta-label">Auto-Wired Env (' + envHints.length + ")</div>" +
+        ? '<div style="margin-top:4px;"><div class="meta-label">auto-wired env (' + envHints.length + ")</div>" +
           envHints.map(function (ev) {
             return '<div class="muted" style="font-size:0.73rem;"><code>' + escapeHtml(ev.name) + "</code> = " + escapeHtml(ev.value_masked) + "</div>";
           }).join("") + "</div>"
         : "") +
-      '<div style="margin-top:4px;"><div class="meta-label">Wiring Connections (' + conns.length + ")</div>" +
+      '<div style="margin-top:4px;"><div class="meta-label">wiring connections (' + conns.length + ")</div>" +
       (conns.length
         ? conns.map(function (c) {
-            return '<div class="muted" style="font-size:0.75rem;">' + escapeHtml(c.from + " \u2192 " + c.to + (c.label ? " (" + c.label + ")" : "")) + "</div>";
+            return '<div class="muted" style="font-size:0.75rem;">' + escapeHtml(c.from + " \u2192 " + c.to + (c.label ? " (" + toLowerUi(c.label) + ")" : "")) + "</div>";
           }).join("")
-        : '<div class="muted" style="font-size:0.75rem;">Idle (install via Service Catalog to wire)</div>') +
+        : '<div class="muted" style="font-size:0.75rem;">idle (install via service catalog to wire)</div>') +
       "</div>" +
       cmdBlock;
   }
 
-  /* ---------- Pure-SVG Visualization 5: Workspace Composition & Readiness ---------- */
-  const COMPOSITION_PALETTE = ["var(--sky)", "var(--indigo)", "var(--emerald)", "var(--violet)", "var(--amber)", "var(--rose)"];
+  /* ---------- pure-svg visualization 5: workspace composition & readiness ---------- */
+  const COMPOSITION_PALETTE = ["var(--rose-gold)", "var(--bronze)", "var(--emerald)", "var(--gold)", "var(--amber)", "var(--rose)"];
 
   async function loadWorkspaceSummary() {
     const data = await fetchJson("/api/workspace/summary");
     $("wsPathLabel").textContent = data.workspace || "/workspace";
-    $("wsReadOnlyBadge").textContent = data.read_only ? "Read-Only (:ro)" : "Workspace";
+    $("wsReadOnlyBadge").textContent = data.read_only ? "read-only (:ro)" : "workspace";
     $("wsScoreVal").textContent = data.readiness_score + "%";
     setRingProgress("wsRingFg", data.readiness_score);
     $("wsTotalFiles").textContent = data.total_files;
@@ -729,61 +746,61 @@
 
     const langs = data.languages || [];
     $("wsLangsChips").innerHTML = langs.length
-      ? langs.map(function (l) { return '<span class="chip ok">' + escapeHtml(l) + "</span>"; }).join("")
-      : '<span class="muted">No language files detected</span>';
+      ? langs.map(function (l) { return '<span class="chip ok">' + escapeHtml(toLowerUi(l)) + "</span>"; }).join("")
+      : '<span class="muted">no language files detected</span>';
 
     const fws = data.frameworks || [];
     $("wsFrameworksChips").innerHTML = fws.map(function (f) {
-      return '<span class="chip">' + escapeHtml(f) + "</span>";
+      return '<span class="chip">' + escapeHtml(toLowerUi(f)) + "</span>";
     }).join("");
 
     const infra = data.infrastructure || {};
     const infraLabels = [
-      ["Dockerfile", infra.has_dockerfile],
-      ["Compose", infra.has_compose],
-      ["Kubernetes/Helm", infra.has_kubernetes],
-      ["Terraform", infra.has_terraform],
-      ["GitHub Actions", infra.has_github_actions],
+      ["dockerfile", infra.has_dockerfile],
+      ["compose", infra.has_compose],
+      ["kubernetes/helm", infra.has_kubernetes],
+      ["terraform", infra.has_terraform],
+      ["github actions", infra.has_github_actions],
     ];
     $("wsInfraFlags").innerHTML = infraLabels.map(function (pair) {
       return '<span class="chip ' + (pair[1] ? "ok" : "off") + '">' +
         (pair[1] ? "\u2713 " : "\u2022 ") + escapeHtml(pair[0]) + "</span>";
     }).join("");
 
-    // Stacked Composition Bar
+    // stacked composition bar
     const entries = Object.entries(data.file_counts_by_type || {}).slice(0, 6);
     const totalTyped = Math.max(1, entries.reduce(function (acc, e) { return acc + e[1]; }, 0));
     $("wsCompositionBar").innerHTML = entries.map(function (e, idx) {
       const pct = ((e[1] / totalTyped) * 100).toFixed(2);
       const color = COMPOSITION_PALETTE[idx % COMPOSITION_PALETTE.length];
-      return '<div class="stacked-seg" style="width:' + pct + "%;background:" + color + ';" title="' + escapeHtml(e[0] + ": " + e[1]) + '"></div>';
+      return '<div class="stacked-seg" style="width:' + pct + "%;background:" + color + ';" title="' + escapeHtml(toLowerUi(e[0]) + ": " + e[1]) + '"></div>';
     }).join("");
     $("wsCompositionLegend").innerHTML = entries.map(function (e, idx) {
       const color = COMPOSITION_PALETTE[idx % COMPOSITION_PALETTE.length];
       const pct = Math.round((e[1] / totalTyped) * 100);
       return '<span class="stacked-legend-item"><i class="stacked-swatch" style="background:' + color + ';"></i>' +
-        escapeHtml(e[0]) + " (" + pct + "%)</span>";
+        escapeHtml(toLowerUi(e[0])) + " (" + pct + "%)</span>";
     }).join("");
 
     const maxCount = Math.max(1, entries.reduce(function (m, e) { return Math.max(m, e[1]); }, 1));
     $("wsFileTypes").innerHTML = entries.length
       ? entries.map(function (e) {
           const pct = Math.round((e[1] / maxCount) * 100);
-          return '<div class="bar-row"><code>' + escapeHtml(e[0]) + "</code>" +
+          return '<div class="bar-row"><code>' + escapeHtml(toLowerUi(e[0])) + "</code>" +
             '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div>' +
             "<span>" + e[1] + "</span></div>";
         }).join("")
-      : '<span class="muted">No files</span>';
+      : '<span class="muted">no files</span>';
 
     $("wsChecklist").innerHTML = (data.readiness_checks || []).map(function (c) {
       return '<div class="check-row">' +
         '<span class="check-icon ' + (c.passed ? "pass" : "fail") + '">' + (c.passed ? "\u2713" : "!") + "</span>" +
-        "<div><strong>" + escapeHtml(c.name) + '</strong> <span class="muted">(' + c.weight + " pts)</span>" +
-        '<div class="muted" style="font-size:0.74rem;">' + escapeHtml(c.detail) + "</div></div></div>";
+        "<div><strong>" + escapeHtml(toLowerUi(c.name)) + '</strong> <span class="muted">(' + c.weight + " pts)</span>" +
+        '<div class="muted" style="font-size:0.74rem;">' + escapeHtml(toLowerUi(c.detail)) + "</div></div></div>";
     }).join("");
   }
 
-  /* ---------- Workloads & Scaffolder / IaC & CI/CD Blueprints ---------- */
+  /* ---------- workloads & scaffolder / iac & ci/cd blueprints ---------- */
   async function loadTemplates() {
     const data = await fetchJson("/api/devops/templates");
     state.templates = data.templates || [];
@@ -796,8 +813,8 @@
     wrap.innerHTML = state.templates.map(function (t) {
       const sel = t.id === state.selectedTemplate ? " selected" : "";
       return '<button class="tpl-card' + sel + '" data-tpl-id="' + escapeHtml(t.id) + '" type="button">' +
-        '<div class="tpl-card-head"><span>' + escapeHtml(t.name) + '</span><span class="pill">' + escapeHtml(t.language) + "</span></div>" +
-        "<p>" + escapeHtml(t.description) + "</p></button>";
+        '<div class="tpl-card-head"><span>' + escapeHtml(toLowerUi(t.name)) + '</span><span class="pill">' + escapeHtml(toLowerUi(t.language)) + "</span></div>" +
+        "<p>" + escapeHtml(toLowerUi(t.description)) + "</p></button>";
     }).join("");
 
     wrap.querySelectorAll(".tpl-card").forEach(function (btn) {
@@ -822,24 +839,24 @@
       const box = $("scaffoldResult");
       box.classList.remove("hidden");
       box.innerHTML =
-        "<div><strong>Scaffolded:</strong> <code>" + escapeHtml(data.display_path) + "</code> " +
-        '<span class="pill ok-pill">Workspace Untouched</span></div>' +
-        '<div class="muted" style="margin:6px 0;">Files (' + data.files.length + "): " +
+        "<div><strong>scaffolded:</strong> <code>" + escapeHtml(data.display_path) + "</code> " +
+        '<span class="pill ok-pill">workspace untouched</span></div>' +
+        '<div class="muted" style="margin:6px 0;">files (' + data.files.length + "): " +
         data.files.map(function (f) { return "<code>" + escapeHtml(f) + "</code>"; }).join(" ") + "</div>" +
         (data.wired_env_vars && data.wired_env_vars.length
-          ? '<div class="muted" style="margin:4px 0;">Auto-wired env: ' +
+          ? '<div class="muted" style="margin:4px 0;">auto-wired env: ' +
             data.wired_env_vars.map(function (v) { return "<code>" + escapeHtml(v) + "</code>"; }).join(" ") + "</div>"
           : "") +
-        '<div class="meta-label" style="margin-top:8px;">Next Commands</div>' +
+        '<div class="meta-label" style="margin-top:8px;">next commands</div>' +
         data.next_steps.map(function (step) {
           return '<div class="copy-cmd-row" style="margin-top:4px;"><code>' + escapeHtml(step) + "</code>" +
-            '<button class="btn btn-sm" data-copy-val="' + escapeHtml(step) + '" type="button">Copy</button></div>';
+            '<button class="btn btn-sm" data-copy-val="' + escapeHtml(step) + '" type="button">copy</button></div>';
         }).join("");
-      showToast("Scaffolded " + data.app_name + " into " + data.display_path);
+      showToast("scaffolded " + data.app_name + " into " + data.display_path);
       loadOverview();
       loadTopology();
     } catch (err) {
-      showToast("Scaffold error: " + err.message, "error");
+      showToast("scaffold error: " + err.message, "error");
     } finally {
       applyRbacUi();
     }
@@ -859,9 +876,9 @@
       state.blueprints = data;
       state.activeBlueprintFile = (data.file_list && data.file_list[0]) || null;
       renderBlueprintPreview();
-      showToast("Generated IaC & CI/CD blueprints in " + data.display_path);
+      showToast("generated iac & ci/cd blueprints in " + data.display_path);
     } catch (err) {
-      showToast("Blueprint error: " + err.message, "error");
+      showToast("blueprint error: " + err.message, "error");
     } finally {
       applyRbacUi();
     }
@@ -872,7 +889,7 @@
     const wrap = $("blueprintPreview");
     if (!bp || !wrap) return;
     wrap.classList.remove("hidden");
-    $("bpPathMeta").textContent = "Saved to " + bp.display_path + " (" + bp.stack + ")";
+    $("bpPathMeta").textContent = "saved to " + bp.display_path + " (" + bp.stack + ")";
     const tabs = $("bpFileTabs");
     tabs.innerHTML = (bp.file_list || []).map(function (fname) {
       const active = fname === state.activeBlueprintFile ? " active" : "";
@@ -907,28 +924,28 @@
     });
 
     if (!services.length) {
-      grid.innerHTML = '<p class="muted">No catalog services match this filter.</p>';
+      grid.innerHTML = '<p class="muted">no catalog services match this filter.</p>';
       return;
     }
 
     grid.innerHTML = services.map(function (svc) {
       const cmd = svc.running ? svc.remove_cmd : svc.install_cmd;
       const statusBadge = svc.locked
-        ? '<span class="pill err-pill">PRO LOCKED</span>'
+        ? '<span class="pill err-pill">pro locked</span>'
         : (svc.running
-            ? '<span class="pill ok-pill">Running</span>'
-            : '<span class="pill">Idle (0 MB)</span>');
+            ? '<span class="pill ok-pill">running</span>'
+            : '<span class="pill">idle (0 mb)</span>');
       const actionHtml = svc.locked
         ? '<button class="btn pro-btn btn-sm" data-copy-val="' + escapeHtml(svc.install_cmd) + '" type="button">' +
-          escapeHtml(svc.upgrade_cta || "Unlock Pro ($24)") + "</button>"
+          escapeHtml(toLowerUi(svc.upgrade_cta || "unlock pro ($24)")) + "</button>"
         : '<div class="copy-cmd-row"><code>' + escapeHtml(cmd) + "</code>" +
-          '<button class="btn btn-sm" data-copy-val="' + escapeHtml(cmd) + '" type="button">Copy</button></div>';
+          '<button class="btn btn-sm" data-copy-val="' + escapeHtml(cmd) + '" type="button">copy</button></div>';
 
       return '<div class="svc-card">' +
-        '<div><div class="svc-top"><div><div class="svc-title">' + escapeHtml(svc.name) + "</div>" +
-        '<div class="svc-meta">' + escapeHtml(svc.category) + " \u2022 " + escapeHtml(svc.version || "") + " \u2022 RAM " + escapeHtml(svc.ram_limit) + "</div></div>" +
+        '<div><div class="svc-top"><div><div class="svc-title">' + escapeHtml(toLowerUi(svc.name)) + "</div>" +
+        '<div class="svc-meta">' + escapeHtml(toLowerUi(svc.category)) + " \u2022 " + escapeHtml(svc.version || "") + " \u2022 ram " + escapeHtml(svc.ram_limit) + "</div></div>" +
         statusBadge + "</div>" +
-        '<p class="muted" style="margin-top:8px;font-size:0.79rem;">' + escapeHtml(svc.description) + "</p></div>" +
+        '<p class="muted" style="margin-top:8px;font-size:0.79rem;">' + escapeHtml(toLowerUi(svc.description)) + "</p></div>" +
         "<div>" + actionHtml + "</div></div>";
     }).join("");
   }
@@ -936,7 +953,7 @@
   async function loadCloudStatus() {
     const data = await fetchJson("/api/cloud/status");
     state.cloud = data;
-    $("cloudZeroCostBadge").textContent = data.zero_cloud_cost ? "$0 Cloud Spend" : "Cloud Emulation";
+    $("cloudZeroCostBadge").textContent = data.zero_cloud_cost ? "$0 cloud spend" : "cloud emulation";
 
     const aws = data.aws_mock || {};
     const az = data.azure_mock || {};
@@ -949,32 +966,32 @@
 
     $("cloudLabBody").innerHTML =
       '<div class="subpanel">' +
-        '<div class="svc-top"><strong>' + escapeHtml(aws.name || "AWS LocalStack") + "</strong>" +
-        '<span class="pill ' + (aws.running ? "ok-pill" : "") + '">' + (aws.running ? "Running (" + escapeHtml(aws.reachable_via) + ")" : "Idle") + "</span></div>" +
-        '<div class="muted" style="margin:4px 0 8px;">Endpoint: <code>' + escapeHtml(aws.host_endpoint) + "</code></div>" +
+        '<div class="svc-top"><strong>' + escapeHtml(toLowerUi(aws.name || "aws localstack")) + "</strong>" +
+        '<span class="pill ' + (aws.running ? "ok-pill" : "") + '">' + (aws.running ? "running (" + escapeHtml(aws.reachable_via) + ")" : "idle") + "</span></div>" +
+        '<div class="muted" style="margin:4px 0 8px;">endpoint: <code>' + escapeHtml(aws.host_endpoint) + "</code></div>" +
         '<div class="row-actions" style="margin-bottom:6px;">' +
-        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(awsCli) + '" type="button">Copy AWS CLI</button>' +
-        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(awsTf) + '" type="button">Copy Terraform Block</button></div>' +
+        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(awsCli) + '" type="button">copy aws cli</button>' +
+        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(awsTf) + '" type="button">copy terraform block</button></div>' +
         "<pre>" + escapeHtml(awsCli) + "\n\n" + escapeHtml(awsTf) + "</pre>" +
       "</div>" +
       '<div class="subpanel">' +
-        '<div class="svc-top"><strong>' + escapeHtml(az.name || "Azure Azurite") + "</strong>" +
-        '<span class="pill ' + (az.running ? "ok-pill" : "") + '">' + (az.running ? "Running (" + escapeHtml(az.reachable_via) + ")" : "Idle") + "</span></div>" +
-        '<div class="muted" style="margin:4px 0 8px;">Ports: Blob ' + escapeHtml(az.ports && az.ports.blob && az.ports.blob.host_port) + "</div>" +
+        '<div class="svc-top"><strong>' + escapeHtml(toLowerUi(az.name || "azure azurite")) + "</strong>" +
+        '<span class="pill ' + (az.running ? "ok-pill" : "") + '">' + (az.running ? "running (" + escapeHtml(az.reachable_via) + ")" : "idle") + "</span></div>" +
+        '<div class="muted" style="margin:4px 0 8px;">ports: blob ' + escapeHtml(az.ports && az.ports.blob && az.ports.blob.host_port) + "</div>" +
         '<div class="row-actions" style="margin-bottom:6px;">' +
-        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(azCli) + '" type="button">Copy Azure CLI</button>' +
-        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(azPy) + '" type="button">Copy Python SDK</button></div>' +
+        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(azCli) + '" type="button">copy azure cli</button>' +
+        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(azPy) + '" type="button">copy python sdk</button></div>' +
         "<pre>" + escapeHtml(azPy) + "</pre>" +
       "</div>" +
       '<div class="subpanel">' +
-        '<div class="svc-top"><strong>PostgreSQL &amp; Redis Data Services</strong><span class="pill ok-pill">Community</span></div>' +
+        '<div class="svc-top"><strong>postgresql &amp; redis data services</strong><span class="pill ok-pill">community</span></div>' +
         dataSvcs.map(function (ds) {
           return '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;">' +
-            '<div class="svc-top"><strong>' + escapeHtml(ds.name) + "</strong>" +
-            '<span class="pill ' + (ds.running ? "ok-pill" : "") + '">' + (ds.running ? "Running" : "Idle") + "</span></div>" +
+            '<div class="svc-top"><strong>' + escapeHtml(toLowerUi(ds.name)) + "</strong>" +
+            '<span class="pill ' + (ds.running ? "ok-pill" : "") + '">' + (ds.running ? "running" : "idle") + "</span></div>" +
             '<div class="copy-cmd-row" style="margin-top:6px;"><code>' + escapeHtml(ds.host_connection_string) + "</code>" +
-            '<button class="btn btn-sm" data-copy-val="' + escapeHtml(ds.host_connection_string) + '" type="button">Copy URI</button></div>' +
-            '<div class="muted" style="margin-top:4px;font-size:0.74rem;">CLI: <code>' + escapeHtml(ds.cli_example) + "</code></div></div>";
+            '<button class="btn btn-sm" data-copy-val="' + escapeHtml(ds.host_connection_string) + '" type="button">copy uri</button></div>' +
+            '<div class="muted" style="margin-top:4px;font-size:0.74rem;">cli: <code>' + escapeHtml(ds.cli_example) + "</code></div></div>";
         }).join("") +
       "</div>";
   }
@@ -1098,7 +1115,7 @@
       const data = await fetchJson("/api/observability/metrics?range=" + encodeURIComponent(state.obsRange));
       const badge = $("obsSourceBadge");
       if (badge) {
-        badge.textContent = data.prometheus_connected ? "Prometheus: Connected" : "Source: SQLite Historical";
+        badge.textContent = data.prometheus_connected ? "prometheus: connected" : "source: sqlite historical";
         badge.className = "pill " + (data.prometheus_connected ? "ok-pill" : "state-pill");
       }
       const grid = $("obsMetricsGrid");
@@ -1106,16 +1123,16 @@
       grid.innerHTML = "";
       const series = data.series || {};
       const specs = [
-        { key: "http_request_rate", title: "HTTP Request Rate", color: "var(--sky)" },
-        { key: "control_plane_memory", title: "Control Plane Process Memory", color: "var(--indigo)" },
-        { key: "audit_score", title: "DevSecOps Policy Score Trend", color: "var(--emerald)" },
-        { key: "ml_latency", title: "MLOps Inference Latency Trend", color: "var(--violet)" },
+        { key: "http_request_rate", title: "http request rate", color: "var(--rose-gold)" },
+        { key: "control_plane_memory", title: "control plane process memory", color: "var(--bronze)" },
+        { key: "audit_score", title: "devsecops policy score trend", color: "var(--emerald)" },
+        { key: "ml_latency", title: "mlops inference latency trend", color: "var(--gold)" },
       ];
       specs.forEach(function (sp) {
         grid.appendChild(buildTimeSeriesChartCard(sp, series[sp.key]));
       });
     } catch (err) {
-      showToast("Metrics fetch error: " + err.message, "error");
+      showToast("metrics fetch error: " + err.message, "error");
     }
   }
 
@@ -1155,17 +1172,17 @@
       const term = $("logTerminal");
       if (!term) return;
       if (!items.length) {
-        term.innerHTML = '<div class="muted" style="padding:12px;">No structured logs match the active filters.</div>';
+        term.innerHTML = '<div class="muted" style="padding:12px;">no structured logs match the active filters.</div>';
         return;
       }
       term.innerHTML = items.map(function (it, idx) {
         const lvl = escapeHtml(it.level || "INFO");
         return '<div class="log-row" data-log-idx="' + idx + '">' +
           '<div class="log-row-main">' +
-            '<span class="log-ts">' + escapeHtml(fmtTime(it.ts)) + "</span>" +
-            '<span class="lvl-badge lvl-' + lvl + '">' + lvl + "</span>" +
-            '<span class="log-comp">' + escapeHtml(it.component || "core") + "</span>" +
-            '<span class="log-msg">' + escapeHtml(it.message || "") + "</span>" +
+            '<span class="log-ts">' + escapeHtml(fmtTime(it.ts).toLowerCase()) + "</span>" +
+            '<span class="lvl-badge lvl-' + lvl + '">' + escapeHtml(lvl.toLowerCase()) + "</span>" +
+            '<span class="log-comp">' + escapeHtml((it.component || "core").toLowerCase()) + "</span>" +
+            '<span class="log-msg">' + escapeHtml(toLowerUi(it.message || "")) + "</span>" +
           "</div>" +
           '<pre class="log-json hidden">' + escapeHtml(JSON.stringify(it, null, 2)) + "</pre>" +
         "</div>";
@@ -1178,7 +1195,7 @@
         });
       });
     } catch (err) {
-      showToast("Log explorer error: " + err.message, "error");
+      showToast("log explorer error: " + err.message, "error");
     }
   }
 
@@ -1205,10 +1222,10 @@
     const cy = 100;
     const maxR = 64;
     const axes = [
-      { key: "security", label: "Security", dx: 0, dy: -1, lx: 0, ly: -12, anchor: "middle" },
-      { key: "containers", label: "Containers", dx: 1, dy: 0, lx: 10, ly: 3, anchor: "start" },
-      { key: "reliability", label: "Reliability", dx: 0, dy: 1, lx: 0, ly: 15, anchor: "middle" },
-      { key: "cloud_iac", label: "Cloud IaC", dx: -1, dy: 0, lx: -10, ly: 3, anchor: "end" },
+      { key: "security", label: "security", dx: 0, dy: -1, lx: 0, ly: -12, anchor: "middle" },
+      { key: "containers", label: "containers", dx: 1, dy: 0, lx: 10, ly: 3, anchor: "start" },
+      { key: "reliability", label: "reliability", dx: 0, dy: 1, lx: 0, ly: 15, anchor: "middle" },
+      { key: "cloud_iac", label: "cloud iac", dx: -1, dy: 0, lx: -10, ly: 3, anchor: "end" },
     ];
 
     let out = "";
@@ -1217,12 +1234,12 @@
       const pts = axes.map(function (a) {
         return (cx + a.dx * r).toFixed(1) + "," + (cy + a.dy * r).toFixed(1);
       }).join(" ");
-      out += '<polygon points="' + pts + '" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="1" />';
+      out += '<polygon points="' + pts + '" fill="none" stroke="rgba(226,232,240,0.16)" stroke-width="1" />';
     });
 
     axes.forEach(function (a) {
       out += '<line x1="' + cx + '" y1="' + cy + '" x2="' + (cx + a.dx * maxR) + '" y2="' + (cy + a.dy * maxR) +
-        '" stroke="rgba(148,163,184,0.22)" stroke-width="1" />';
+        '" stroke="rgba(226,232,240,0.2)" stroke-width="1" />';
     });
 
     const dataPts = axes.map(function (a) {
@@ -1232,10 +1249,10 @@
     });
 
     const polyStr = dataPts.map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ");
-    out += '<polygon points="' + polyStr + '" fill="rgba(56,189,248,0.22)" stroke="var(--sky)" stroke-width="2" />';
+    out += '<polygon points="' + polyStr + '" fill="rgba(244,114,182,0.22)" stroke="var(--rose-gold)" stroke-width="2" />';
 
     dataPts.forEach(function (p) {
-      out += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="3.6" fill="var(--sky)" stroke="var(--bg)" stroke-width="1.2" />';
+      out += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="3.6" fill="var(--rose-gold)" stroke="var(--bg)" stroke-width="1.2" />';
       const tx = cx + p.a.dx * maxR + p.a.lx;
       const ty = cy + p.a.dy * maxR + p.a.ly;
       out += '<text x="' + tx + '" y="' + ty + '" text-anchor="' + p.a.anchor +
@@ -1261,8 +1278,8 @@
     } else {
       const parts = [
         { val: h, color: "var(--rose)" },
-        { val: m, color: "var(--amber)" },
-        { val: l, color: "var(--sky)" },
+        { val: m, color: "var(--gold)" },
+        { val: l, color: "var(--bronze)" },
       ];
       let offset = 0;
       parts.forEach(function (p) {
@@ -1280,12 +1297,12 @@
         '<svg class="donut-svg" viewBox="0 0 112 112">' +
           '<g transform="rotate(-90 56 56)">' + segs + "</g>" +
           '<text x="56" y="54" text-anchor="middle" fill="var(--text)" font-size="16" font-weight="800">' + total + "</text>" +
-          '<text x="56" y="68" text-anchor="middle" fill="var(--text-muted)" font-size="9">FINDINGS</text>' +
+          '<text x="56" y="68" text-anchor="middle" fill="var(--text-muted)" font-size="9">findings</text>' +
         "</svg>" +
         '<div style="display:flex;flex-direction:column;gap:5px;font-size:0.76rem;font-variant-numeric:tabular-nums;">' +
-          '<div><i class="stacked-swatch" style="background:var(--rose);margin-right:6px;"></i>HIGH: <strong>' + h + "</strong></div>" +
-          '<div><i class="stacked-swatch" style="background:var(--amber);margin-right:6px;"></i>MEDIUM: <strong>' + m + "</strong></div>" +
-          '<div><i class="stacked-swatch" style="background:var(--sky);margin-right:6px;"></i>LOW: <strong>' + l + "</strong></div>" +
+          '<div><i class="stacked-swatch" style="background:var(--rose);margin-right:6px;"></i>high: <strong>' + h + "</strong></div>" +
+          '<div><i class="stacked-swatch" style="background:var(--gold);margin-right:6px;"></i>medium: <strong>' + m + "</strong></div>" +
+          '<div><i class="stacked-swatch" style="background:var(--bronze);margin-right:6px;"></i>low: <strong>' + l + "</strong></div>" +
         "</div>" +
       "</div>";
   }
@@ -1294,7 +1311,7 @@
     const svg = $("auditTrendSparkline");
     if (!svg) return;
     if (!items || !items.length) {
-      svg.innerHTML = '<text x="105" y="30" text-anchor="middle" fill="var(--text-dim)" font-size="10">No persisted runs yet</text>';
+      svg.innerHTML = '<text x="105" y="30" text-anchor="middle" fill="var(--text-dim)" font-size="10">no persisted runs yet</text>';
       return;
     }
     const ordered = items.slice().reverse();
@@ -1311,23 +1328,23 @@
     svg.innerHTML =
       '<path d="' + d + '" fill="none" stroke="var(--emerald)" stroke-width="2" stroke-linecap="round" />' +
       pts.map(function (p) {
-        return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="2.6" fill="var(--emerald)"><title>Score: ' + p.sc + "</title></circle>";
+        return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="2.6" fill="var(--emerald)"><title>score: ' + p.sc + "</title></circle>";
       }).join("");
   }
 
   async function runAudit() {
     const btn = $("runAuditBtn");
     btn.disabled = true;
-    $("auditSummary").textContent = "Scanning /workspace (read-only)...";
+    $("auditSummary").textContent = "scanning /workspace (read-only)...";
     try {
       const data = await fetchJson("/api/audit", { method: "POST" });
       renderAuditResult(data);
-      showToast("Policy Scan #" + data.audit_id + " scored " + data.score + "/100");
+      showToast("policy scan #" + data.audit_id + " scored " + data.score + "/100");
       loadAuditHistory();
       loadEvents();
       loadObservabilityMetrics();
     } catch (err) {
-      showToast("Policy scan failed: " + err.message, "error");
+      showToast("policy scan failed: " + err.message, "error");
     } finally {
       applyRbacUi();
     }
@@ -1342,13 +1359,13 @@
     $("auditScoreVal").textContent = String(score);
     setRingProgress("auditRingFg", score);
     $("auditCountsRow").innerHTML =
-      '<span class="sev-badge sev-HIGH">HIGH: ' + (summary.HIGH || 0) + "</span>" +
-      '<span class="sev-badge sev-MEDIUM">MED: ' + (summary.MEDIUM || 0) + "</span>" +
-      '<span class="sev-badge sev-LOW">LOW: ' + (summary.LOW || 0) + "</span>";
+      '<span class="sev-badge sev-HIGH">high: ' + (summary.HIGH || 0) + "</span>" +
+      '<span class="sev-badge sev-MEDIUM">med: ' + (summary.MEDIUM || 0) + "</span>" +
+      '<span class="sev-badge sev-LOW">low: ' + (summary.LOW || 0) + "</span>";
     $("auditMetaText").textContent =
-      "Run #" + (aid || "-") + " \u2022 " + (data.scanned_files || 0) + " files scanned";
+      "run #" + (aid || "-") + " \u2022 " + (data.scanned_files || 0) + " files scanned";
     $("auditSummary").textContent =
-      "Policy Scan #" + (aid || "-") + " Score: " + score + "/100 (" + (data.scanned_files || 0) + " files scanned read-only).";
+      "policy scan #" + (aid || "-") + " score: " + score + "/100 (" + (data.scanned_files || 0) + " files scanned read-only).";
     $("downloadAuditMdBtn").disabled = !aid;
 
     const catScores = (data.category_scores && Object.keys(data.category_scores).length)
@@ -1358,10 +1375,10 @@
     renderSeverityDonut(summary);
 
     const catOrder = [
-      ["security", "Security"],
-      ["containers", "Containers"],
-      ["reliability", "Reliability"],
-      ["cloud_iac", "Cloud IaC"],
+      ["security", "security"],
+      ["containers", "containers"],
+      ["reliability", "reliability"],
+      ["cloud_iac", "cloud iac"],
     ];
     $("auditCategoryBars").innerHTML = catOrder.map(function (pair) {
       const val = Number(catScores[pair[0]] != null ? catScores[pair[0]] : 100);
@@ -1389,23 +1406,23 @@
     });
 
     if (!all.length) {
-      wrap.innerHTML = '<p class="muted" style="color:var(--emerald);">Zero findings detected! Workspace passed all DevSecOps policy checks.</p>';
+      wrap.innerHTML = '<p class="muted" style="color:var(--emerald);">zero findings detected! workspace passed all devsecops policy checks.</p>';
       return;
     }
     if (!filtered.length) {
-      wrap.innerHTML = '<p class="muted">No findings match the current severity or search filter.</p>';
+      wrap.innerHTML = '<p class="muted">no findings match the current severity or search filter.</p>';
       return;
     }
 
     wrap.innerHTML =
-      "<table><thead><tr><th>Severity</th><th>Domain</th><th>Rule</th><th>File</th><th>Issue &amp; Remediation</th></tr></thead><tbody>" +
+      "<table><thead><tr><th>severity</th><th>domain</th><th>rule</th><th>file</th><th>issue &amp; remediation</th></tr></thead><tbody>" +
       filtered.map(function (f) {
         return "<tr>" +
-          '<td><span class="sev-badge sev-' + escapeHtml(f.severity) + '">' + escapeHtml(f.severity) + "</span></td>" +
+          '<td><span class="sev-badge sev-' + escapeHtml(f.severity) + '">' + escapeHtml(String(f.severity || "").toLowerCase()) + "</span></td>" +
           "<td><code>" + escapeHtml(f.category || "security") + "</code></td>" +
           "<td><code>" + escapeHtml(f.rule) + "</code></td>" +
           "<td><code>" + escapeHtml(f.file) + ":" + escapeHtml(f.line) + "</code></td>" +
-          "<td><div>" + escapeHtml(f.message) + '</div><div class="muted" style="font-size:0.76rem;">' + escapeHtml(f.remediation) + "</div></td>" +
+          "<td><div>" + escapeHtml(toLowerUi(f.message)) + '</div><div class="muted" style="font-size:0.76rem;">' + escapeHtml(toLowerUi(f.remediation)) + "</div></td>" +
           "</tr>";
       }).join("") +
       "</tbody></table>";
@@ -1419,7 +1436,7 @@
     renderAuditTrendSparkline(items);
 
     if (!items.length) {
-      wrap.innerHTML = '<p class="muted">No persisted policy scans yet. Run a scan or click below.</p>';
+      wrap.innerHTML = '<p class="muted">no persisted policy scans yet. run a scan or click below.</p>';
       if (!state.currentAudit) {
         try {
           const roScan = await fetchJson("/api/audit");
@@ -1431,16 +1448,16 @@
       return;
     }
     wrap.innerHTML =
-      "<table><thead><tr><th>ID</th><th>Timestamp</th><th>State</th><th>Score</th><th>Findings (H/M/L)</th><th>Files</th><th>Export</th></tr></thead><tbody>" +
+      "<table><thead><tr><th>id</th><th>timestamp</th><th>state</th><th>score</th><th>findings (h/m/l)</th><th>files</th><th>export</th></tr></thead><tbody>" +
       items.map(function (it) {
         return '<tr class="clickable" data-load-audit="' + it.id + '">' +
           "<td><strong>#" + it.id + "</strong></td>" +
-          "<td>" + escapeHtml(fmtTime(it.created_at)) + "</td>" +
+          "<td>" + escapeHtml(fmtTime(it.created_at).toLowerCase()) + "</td>" +
           "<td><code>" + escapeHtml(it.env_state) + "</code></td>" +
           "<td><strong>" + it.score + "/100</strong></td>" +
           "<td>" + it.high_count + " / " + it.medium_count + " / " + it.low_count + "</td>" +
           "<td>" + it.scanned_files + "</td>" +
-          '<td><a class="btn btn-sm" href="/api/exports/audit/' + it.id + '?format=markdown" download>Markdown</a></td>' +
+          '<td><a class="btn btn-sm" href="/api/exports/audit/' + it.id + '?format=markdown" download>markdown</a></td>' +
           "</tr>";
       }).join("") +
       "</tbody></table>";
@@ -1462,9 +1479,9 @@
     renderAuditResult(row);
   }
 
-  /* ---------- Incident RCA & History ---------- */
+  /* ---------- incident rca & history ---------- */
   async function runDiagnose(scenario, logs) {
-    $("diagStatusHint").textContent = "Analyzing incident...";
+    $("diagStatusHint").textContent = "analyzing incident...";
     try {
       const data = await fetchJson("/api/diagnose", {
         method: "POST",
@@ -1472,13 +1489,13 @@
         body: JSON.stringify({ scenario: scenario || null, logs: logs || null }),
       });
       renderDiagnosis(data);
-      $("diagStatusHint").textContent = "Diagnosis #" + data.diagnosis_id + " saved.";
-      showToast("RCA completed: " + data.scenario);
+      $("diagStatusHint").textContent = "diagnosis #" + data.diagnosis_id + " saved.";
+      showToast("rca completed: " + data.scenario);
       loadDiagnosisHistory();
       loadEvents();
     } catch (err) {
       $("diagStatusHint").textContent = "";
-      showToast("Diagnosis failed: " + err.message, "error");
+      showToast("diagnosis failed: " + err.message, "error");
     }
   }
 
@@ -1487,26 +1504,26 @@
     const did = data.diagnosis_id || data.id;
     $("rcaResult").classList.remove("hidden");
     $("rcaTitle").textContent = data.scenario;
-    $("rcaRoot").textContent = data.root_cause;
+    $("rcaRoot").textContent = toLowerUi(data.root_cause);
     const sev = $("rcaSeverity");
-    sev.textContent = data.severity;
+    sev.textContent = String(data.severity || "").toLowerCase();
     sev.className = "sev-badge sev-" + data.severity;
 
     $("copyRunbookBtn").disabled = !data.markdown_runbook;
     $("exportDiagMdBtn").disabled = !did;
 
-    const llmNote = data.ollama_summary || (data.llm_enriched ? "Enriched via local LLM." : "Deterministic offline RCA.");
+    const llmNote = toLowerUi(data.ollama_summary || (data.llm_enriched ? "enriched via local llm." : "deterministic offline rca."));
     $("panelBeginner").innerHTML =
-      '<p style="margin-top:0;">' + escapeHtml(data.beginner_guide) + "</p>" +
+      '<p style="margin-top:0;">' + escapeHtml(toLowerUi(data.beginner_guide)) + "</p>" +
       '<div class="muted" style="font-size:0.76rem;">' + escapeHtml(llmNote) + "</div>";
 
     const cmds = (data.engineer_commands || []).join("\n");
     $("panelEngineer").innerHTML =
       '<div class="row-actions" style="justify-content:flex-end;">' +
-      '<button class="btn btn-sm" data-copy-val="' + escapeHtml(cmds) + '" type="button">Copy Commands</button></div>' +
+      '<button class="btn btn-sm" data-copy-val="' + escapeHtml(cmds) + '" type="button">copy commands</button></div>' +
       "<pre>" + escapeHtml(cmds) + "</pre>" +
       '<ul style="margin:10px 0 0;padding-left:18px;font-size:0.79rem;">' +
-      (data.checklist || []).map(function (c) { return "<li>" + escapeHtml(c) + "</li>"; }).join("") +
+      (data.checklist || []).map(function (c) { return "<li>" + escapeHtml(toLowerUi(c)) + "</li>"; }).join("") +
       "</ul>";
   }
 
@@ -1515,19 +1532,19 @@
     const wrap = $("diagHistoryWrap");
     const items = data.items || [];
     if (!items.length) {
-      wrap.innerHTML = '<p class="muted">No diagnoses recorded yet. Click a scenario button above.</p>';
+      wrap.innerHTML = '<p class="muted">no diagnoses recorded yet. click a scenario button above.</p>';
       return;
     }
     wrap.innerHTML =
-      "<table><thead><tr><th>ID</th><th>Timestamp</th><th>Scenario</th><th>Severity</th><th>Source</th><th>Export</th></tr></thead><tbody>" +
+      "<table><thead><tr><th>id</th><th>timestamp</th><th>scenario</th><th>severity</th><th>source</th><th>export</th></tr></thead><tbody>" +
       items.map(function (it) {
         return '<tr class="clickable" data-diag-idx="' + it.id + '">' +
           "<td><strong>#" + it.id + "</strong></td>" +
-          "<td>" + escapeHtml(fmtTime(it.created_at)) + "</td>" +
+          "<td>" + escapeHtml(fmtTime(it.created_at).toLowerCase()) + "</td>" +
           "<td><strong>" + escapeHtml(it.scenario) + "</strong></td>" +
-          '<td><span class="sev-badge sev-' + escapeHtml(it.severity) + '">' + escapeHtml(it.severity) + "</span></td>" +
+          '<td><span class="sev-badge sev-' + escapeHtml(it.severity) + '">' + escapeHtml(String(it.severity || "").toLowerCase()) + "</span></td>" +
           "<td><code>" + escapeHtml(it.source) + "</code></td>" +
-          '<td><a class="btn btn-sm" href="/api/exports/diagnosis/' + it.id + '?format=markdown" download>Markdown</a></td>' +
+          '<td><a class="btn btn-sm" href="/api/exports/diagnosis/' + it.id + '?format=markdown" download>markdown</a></td>' +
           "</tr>";
       }).join("") +
       "</tbody></table>";
@@ -1542,15 +1559,15 @@
     });
   }
 
-  /* ---------- IAM & RBAC Administration ---------- */
+  /* ---------- iam & rbac administration ---------- */
   function renderPermissionsMatrix() {
     const wrap = $("iamPermissionsMatrix");
     if (!wrap) return;
     const mark = function (ok) {
-      return ok ? '<span class="pill ok-pill">Allow</span>' : '<span class="pill">Deny</span>';
+      return ok ? '<span class="pill ok-pill">allow</span>' : '<span class="pill">deny</span>';
     };
     wrap.innerHTML =
-      "<table><thead><tr><th>Capability</th><th>cluster-admin</th><th>developer</th><th>viewer</th></tr></thead><tbody>" +
+      "<table><thead><tr><th>capability</th><th>cluster-admin</th><th>developer</th><th>viewer</th></tr></thead><tbody>" +
       RBAC_MATRIX.map(function (r) {
         return "<tr><td>" + escapeHtml(r.capability) + "</td><td>" + mark(r.admin) + "</td><td>" + mark(r.dev) + "</td><td>" + mark(r.viewer) + "</td></tr>";
       }).join("") +
@@ -1561,25 +1578,25 @@
     const wrap = $("iamUsersWrap");
     if (!wrap) return;
     if (!isClusterAdmin()) {
-      wrap.innerHTML = '<p class="muted">Directory listing is restricted to <code>cluster-admin</code>.</p>';
+      wrap.innerHTML = '<p class="muted">directory listing is restricted to <code>cluster-admin</code>.</p>';
       return;
     }
     try {
       const data = await fetchJson("/api/auth/users");
       const items = data.items || [];
       if (!items.length) {
-        wrap.innerHTML = '<p class="muted">No IAM accounts found.</p>';
+        wrap.innerHTML = '<p class="muted">no iam accounts found.</p>';
         return;
       }
       wrap.innerHTML =
-        "<table><thead><tr><th>User</th><th>Role</th><th>Created</th><th>Action</th></tr></thead><tbody>" +
+        "<table><thead><tr><th>user</th><th>role</th><th>created</th><th>action</th></tr></thead><tbody>" +
         items.map(function (u) {
           const isSelf = state.user && u.username === state.user.username;
           return "<tr>" +
             "<td><strong>" + escapeHtml(u.username) + "</strong>" + (isSelf ? ' <span class="pill ok-pill">you</span>' : "") + "</td>" +
             '<td><span class="role-pill role-' + escapeHtml(u.role) + '">' + escapeHtml(u.role) + "</span></td>" +
-            "<td>" + escapeHtml(fmtTime(u.created_at)) + "</td>" +
-            '<td><button class="btn danger btn-sm" data-delete-user="' + escapeHtml(u.username) + '" type="button">Revoke</button></td>' +
+            "<td>" + escapeHtml(fmtTime(u.created_at).toLowerCase()) + "</td>" +
+            '<td><button class="btn danger btn-sm" data-delete-user="' + escapeHtml(u.username) + '" type="button">revoke</button></td>' +
             "</tr>";
         }).join("") +
         "</tbody></table>";
@@ -1590,7 +1607,7 @@
         });
       });
     } catch (err) {
-      wrap.innerHTML = '<p class="muted">Unable to load IAM users: ' + escapeHtml(err.message) + "</p>";
+      wrap.innerHTML = '<p class="muted">unable to load iam users: ' + escapeHtml(toLowerUi(err.message)) + "</p>";
     }
   }
 
@@ -1600,7 +1617,7 @@
     const password = $("iamNewPass").value || "";
     const role = $("iamNewRole").value || "viewer";
     if (!username || password.length < 4) {
-      showToast("Provide a username and a password (min 4 characters).", "warn");
+      showToast("provide a username and a password (min 4 characters).", "warn");
       return;
     }
     const btn = $("iamCreateUserBtn");
@@ -1613,11 +1630,11 @@
       });
       $("iamNewUser").value = "";
       $("iamNewPass").value = "";
-      showToast("Provisioned IAM user " + created.username + " (" + created.role + ")");
+      showToast("provisioned iam user " + created.username + " (" + created.role + ")");
       loadIamUsers();
       loadEvents();
     } catch (err) {
-      showToast("IAM create error: " + err.message, "error");
+      showToast("iam create error: " + err.message, "error");
     } finally {
       applyRbacUi();
     }
@@ -1627,14 +1644,14 @@
     if (!isClusterAdmin() || !username) return;
     try {
       await fetchJson("/api/auth/users/" + encodeURIComponent(username), { method: "DELETE" });
-      showToast("Revoked IAM user " + username);
+      showToast("revoked iam user " + username);
       loadIamUsers();
     } catch (err) {
-      showToast("Revoke failed: " + err.message, "error");
+      showToast("revoke failed: " + err.message, "error");
     }
   }
 
-  /* ---------- Platform Integrations ---------- */
+  /* ---------- platform integrations ---------- */
   async function loadIntegrations() {
     try {
       const data = await fetchJson("/api/integrations");
@@ -1644,44 +1661,44 @@
       }
       const svcs = data.services || [];
       $("integrationsServicesWrap").innerHTML = svcs.length
-        ? "<table><thead><tr><th>Service</th><th>Profile / Tag</th><th>Internal</th><th>State</th></tr></thead><tbody>" +
+        ? "<table><thead><tr><th>service</th><th>profile / tag</th><th>internal</th><th>state</th></tr></thead><tbody>" +
           svcs.map(function (s) {
             const st = s.reachable
-              ? '<span class="pill ok-pill">Reachable</span>'
-              : (s.enabled ? '<span class="pill warn-pill">Enabled (Offline)</span>' : '<span class="pill">Idle</span>');
-            return "<tr><td><strong>" + escapeHtml(s.display_name) + "</strong></td>" +
+              ? '<span class="pill ok-pill">reachable</span>'
+              : (s.enabled ? '<span class="pill warn-pill">enabled (offline)</span>' : '<span class="pill">idle</span>');
+            return "<tr><td><strong>" + escapeHtml(toLowerUi(s.display_name)) + "</strong></td>" +
               "<td><code>" + escapeHtml(s.profile) + ":" + escapeHtml(s.version) + "</code></td>" +
               "<td><code>" + escapeHtml(s.internal_endpoint) + "</code></td>" +
               "<td>" + st + "</td></tr>";
           }).join("") + "</tbody></table>"
-        : '<p class="muted">No services configured.</p>';
+        : '<p class="muted">no services configured.</p>';
 
       const links = data.links || [];
       $("integrationsLinksWrap").innerHTML = links.length
-        ? "<table><thead><tr><th>Source</th><th>Target</th><th>Protocol</th><th>Description</th></tr></thead><tbody>" +
+        ? "<table><thead><tr><th>source</th><th>target</th><th>protocol</th><th>description</th></tr></thead><tbody>" +
           links.map(function (l) {
             return "<tr><td><code>" + escapeHtml(l.from) + "</code></td>" +
               "<td><code>" + escapeHtml(l.to) + "</code></td>" +
-              '<td><span class="pill ok-pill">' + escapeHtml(l.protocol) + "</span></td>" +
-              '<td class="muted">' + escapeHtml(l.description) + "</td></tr>";
+              '<td><span class="pill ok-pill">' + escapeHtml(toLowerUi(l.protocol)) + "</span></td>" +
+              '<td class="muted">' + escapeHtml(toLowerUi(l.description)) + "</td></tr>";
           }).join("") + "</tbody></table>"
-        : '<p class="muted">No active links.</p>';
+        : '<p class="muted">no active links.</p>';
 
       const envs = data.env_vars || [];
       $("integrationsEnvWrap").innerHTML = envs.length
-        ? "<table><thead><tr><th>Variable</th><th>Masked Value</th><th>Status</th></tr></thead><tbody>" +
+        ? "<table><thead><tr><th>variable</th><th>masked value</th><th>status</th></tr></thead><tbody>" +
           envs.map(function (ev) {
             return "<tr><td><code>" + escapeHtml(ev.name) + "</code></td>" +
               "<td><code>" + escapeHtml(ev.value_masked) + "</code></td>" +
-              '<td><span class="pill ' + (ev.configured ? "ok-pill" : "") + '">' + (ev.configured ? "Wired" : "Unset") + "</span></td></tr>";
+              '<td><span class="pill ' + (ev.configured ? "ok-pill" : "") + '">' + (ev.configured ? "wired" : "unset") + "</span></td></tr>";
           }).join("") + "</tbody></table>"
-        : '<p class="muted">No wired environment variables found.</p>';
+        : '<p class="muted">no wired environment variables found.</p>';
     } catch (err) {
-      showToast("Integrations error: " + err.message, "error");
+      showToast("integrations error: " + err.message, "error");
     }
   }
 
-  /* ---------- Activity Timeline & SSE ---------- */
+  /* ---------- activity timeline & sse ---------- */
   async function loadEvents() {
     const cat = state.eventCategoryFilter;
     const url = "/api/history/events?limit=50" + (cat ? "&category=" + encodeURIComponent(cat) : "");
@@ -1689,17 +1706,17 @@
     const list = $("timelineList");
     const items = data.items || [];
     if (!items.length) {
-      list.innerHTML = '<p class="muted">No activity events for this filter yet.</p>';
+      list.innerHTML = '<p class="muted">no activity events for this filter yet.</p>';
       return;
     }
     list.innerHTML = items.map(function (ev) {
       const lvlCls = ev.level === "error" ? "sev-HIGH" : (ev.level === "warn" ? "sev-MEDIUM" : "sev-LOW");
       return '<div class="timeline-item">' +
         '<div><span class="sev-badge ' + lvlCls + '">' + escapeHtml(ev.category) + "</span></div>" +
-        "<div><strong>" + escapeHtml(ev.title) + "</strong>" +
-        (ev.details ? '<div class="muted" style="font-size:0.75rem;">' + escapeHtml(ev.details) + "</div>" : "") +
+        "<div><strong>" + escapeHtml(toLowerUi(ev.title)) + "</strong>" +
+        (ev.details ? '<div class="muted" style="font-size:0.75rem;">' + escapeHtml(toLowerUi(ev.details)) + "</div>" : "") +
         "</div>" +
-        '<div class="muted tabular" style="font-size:0.73rem;font-family:var(--mono);">' + escapeHtml(fmtTime(ev.created_at)) + "</div>" +
+        '<div class="muted tabular" style="font-size:0.73rem;font-family:var(--mono);">' + escapeHtml(fmtTime(ev.created_at).toLowerCase()) + "</div>" +
         "</div>";
     }).join("");
   }
@@ -1715,11 +1732,11 @@
       state.sseSource = src;
       src.addEventListener("heartbeat", function () {
         if (dot) dot.className = "pulse-dot connected";
-        if (label) label.textContent = "Live";
+        if (label) label.textContent = "live";
       });
       src.addEventListener("activity", function () {
         if (dot) dot.className = "pulse-dot connected";
-        if (label) label.textContent = "Live";
+        if (label) label.textContent = "live";
         if (state.perspective === "admin") {
           loadEvents();
           loadObservabilityLogs();
@@ -1727,15 +1744,15 @@
       });
       src.onerror = function () {
         if (dot) dot.className = "pulse-dot error";
-        if (label) label.textContent = "Reconnecting";
+        if (label) label.textContent = "reconnecting";
       };
     } catch (_err) {
       if (dot) dot.className = "pulse-dot error";
-      if (label) label.textContent = "Polling";
+      if (label) label.textContent = "polling";
     }
   }
 
-  /* ---------- AI & MLOps + Pure-SVG Visualization 6: Latency vs Quality Chart ---------- */
+  /* ---------- ai & mlops + pure-svg visualization 6: latency vs quality chart ---------- */
   async function loadAiStatus() {
     const data = await fetchJson("/api/ai/status");
     state.aiStatus = data;
@@ -1747,42 +1764,42 @@
     const oaiOk = Boolean(byok.openai && byok.openai.configured);
 
     $("aiStatusGrid").innerHTML =
-      '<div class="kpi-card"><div class="kpi-label">Active Provider</div>' +
-      '<div class="kpi-val">' + escapeHtml(String(data.active_provider || "offline").toUpperCase()) + "</div>" +
-      '<div class="muted">Offline-first deterministic engine enabled</div></div>' +
+      '<div class="kpi-card"><div class="kpi-label">active provider</div>' +
+      '<div class="kpi-val">' + escapeHtml(String(data.active_provider || "offline").toLowerCase()) + "</div>" +
+      '<div class="muted">offline-first deterministic engine enabled</div></div>' +
 
-      '<div class="kpi-card"><div class="kpi-label">Ollama Local LLM</div>' +
-      '<div class="kpi-val">' + (ol.running ? "Running" : "Idle") + "</div>" +
+      '<div class="kpi-card"><div class="kpi-label">ollama local llm</div>' +
+      '<div class="kpi-val">' + (ol.running ? "running" : "idle") + "</div>" +
       '<div class="muted">' + (ol.running && ol.installed_models.length
-        ? "Models: " + escapeHtml(ol.installed_models.join(", "))
-        : "Install: <code>" + escapeHtml(ol.install_cmd) + "</code>") + "</div></div>" +
+        ? "models: " + escapeHtml(ol.installed_models.join(", "))
+        : "install: <code>" + escapeHtml(ol.install_cmd) + "</code>") + "</div></div>" +
 
-      '<div class="kpi-card"><div class="kpi-label">MLflow Tracking</div>' +
-      '<div class="kpi-val">' + (ml.running ? "Ready" : "Idle") + "</div>" +
+      '<div class="kpi-card"><div class="kpi-label">mlflow tracking</div>' +
+      '<div class="kpi-val">' + (ml.running ? "ready" : "idle") + "</div>" +
       '<div class="muted">' + (ml.running
         ? '<a href="' + escapeHtml(ml.host_url) + '" target="_blank" rel="noopener">' + escapeHtml(ml.host_url) + "</a>"
-        : "Install: <code>" + escapeHtml(ml.install_cmd) + "</code>") + "</div></div>" +
+        : "install: <code>" + escapeHtml(ml.install_cmd) + "</code>") + "</div></div>" +
 
-      '<div class="kpi-card"><div class="kpi-label">Optional BYOK Flags</div>' +
+      '<div class="kpi-card"><div class="kpi-label">optional byok flags</div>' +
       '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">' +
-      '<span class="pill ' + (gemOk ? "ok-pill" : "") + '">GEMINI_API_KEY: ' + (gemOk ? "Configured" : "Not Set") + "</span>" +
-      '<span class="pill ' + (oaiOk ? "ok-pill" : "") + '">OPENAI_API_KEY: ' + (oaiOk ? "Configured" : "Not Set") + "</span>" +
+      '<span class="pill ' + (gemOk ? "ok-pill" : "") + '">GEMINI_API_KEY: ' + (gemOk ? "configured" : "not set") + "</span>" +
+      '<span class="pill ' + (oaiOk ? "ok-pill" : "") + '">OPENAI_API_KEY: ' + (oaiOk ? "configured" : "not set") + "</span>" +
       "</div></div>";
 
     const recs = ol.recommended_models || [];
     $("ollamaModelsGrid").innerHTML = recs.map(function (m) {
       return '<div class="svc-card">' +
         '<div><div class="svc-top"><strong>' + escapeHtml(m.model) + '</strong><span class="pill">' + escapeHtml(m.size_hint) + "</span></div>" +
-        '<p class="muted" style="margin-top:6px;font-size:0.78rem;">' + escapeHtml(m.best_for) + "</p></div>" +
+        '<p class="muted" style="margin-top:6px;font-size:0.78rem;">' + escapeHtml(toLowerUi(m.best_for)) + "</p></div>" +
         '<div class="copy-cmd-row"><code>' + escapeHtml(m.pull_cmd) + "</code>" +
-        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(m.pull_cmd) + '" type="button">Copy</button></div></div>';
+        '<button class="btn btn-sm" data-copy-val="' + escapeHtml(m.pull_cmd) + '" type="button">copy</button></div></div>';
     }).join("");
   }
 
   async function askAiAssistant() {
     const q = ($("aiQuestionInput").value || "").trim();
     if (!q) {
-      showToast("Enter a question or pick a quick prompt chip.", "warn");
+      showToast("enter a question or pick a quick prompt chip.", "warn");
       return;
     }
     const btn = $("aiAskBtn");
@@ -1804,21 +1821,21 @@
         '<div class="row-actions"><span class="pill ok-pill">' + escapeHtml(data.provider_used) + "</span>" +
         "<code>" + escapeHtml(data.model) + "</code>" +
         '<span class="pill">' + escapeHtml(data.latency_ms) + " ms</span></div>" +
-        (data.offline_fallback ? '<span class="pill">Offline KB</span>' : '<span class="pill ok-pill">Live LLM</span>') +
+        (data.offline_fallback ? '<span class="pill">offline kb</span>' : '<span class="pill ok-pill">live llm</span>') +
         "</div>" +
-        '<div style="white-space:pre-wrap;font-size:0.87rem;margin-bottom:10px;">' + escapeHtml(data.answer) + "</div>" +
+        '<div style="white-space:pre-wrap;font-size:0.87rem;margin-bottom:10px;">' + escapeHtml(toLowerUi(data.answer)) + "</div>" +
         (data.recommendations && data.recommendations.length
-          ? '<div class="meta-label">Recommendations</div><ul style="margin:0 0 10px;padding-left:18px;font-size:0.81rem;">' +
-            data.recommendations.map(function (r) { return "<li>" + escapeHtml(r) + "</li>"; }).join("") + "</ul>"
+          ? '<div class="meta-label">recommendations</div><ul style="margin:0 0 10px;padding-left:18px;font-size:0.81rem;">' +
+            data.recommendations.map(function (r) { return "<li>" + escapeHtml(toLowerUi(r)) + "</li>"; }).join("") + "</ul>"
           : "") +
         (data.commands && data.commands.length
-          ? '<div class="meta-label">Commands</div>' + data.commands.map(function (c) {
+          ? '<div class="meta-label">commands</div>' + data.commands.map(function (c) {
               return '<div class="copy-cmd-row" style="margin-top:4px;"><code>' + escapeHtml(c) + "</code>" +
-                '<button class="btn btn-sm" data-copy-val="' + escapeHtml(c) + '" type="button">Copy</button></div>';
+                '<button class="btn btn-sm" data-copy-val="' + escapeHtml(c) + '" type="button">copy</button></div>';
             }).join("")
           : "");
     } catch (err) {
-      showToast("AI Assistant error: " + err.message, "error");
+      showToast("ai assistant error: " + err.message, "error");
     } finally {
       applyRbacUi();
     }
@@ -1828,7 +1845,7 @@
     const wrap = $("mlopsChartWrap");
     if (!wrap) return;
     if (!runs || !runs.length) {
-      wrap.innerHTML = '<p class="muted">Run a benchmark to visualize quality score vs. latency across recorded runs.</p>';
+      wrap.innerHTML = '<p class="muted">run a benchmark to visualize quality score vs. latency across recorded runs.</p>';
       return;
     }
 
@@ -1837,10 +1854,10 @@
     const h = 215;
     const splitX = 430;
 
-    // Left: Dual-metric horizontal bars per run; Right: Scatter plot (Latency ms vs Quality Score)
+    // left: dual-metric horizontal bars per run; right: scatter plot (latency ms vs quality score)
     const maxLat = Math.max(25, sample.reduce(function (m, r) { return Math.max(m, Number(r.latency_ms) || 0); }, 0));
 
-    let barsSvg = '<text x="10" y="16" fill="var(--text-muted)" font-size="10" font-family="var(--mono)">RECENT RUNS (QUALITY &amp; LATENCY)</text>';
+    let barsSvg = '<text x="10" y="16" fill="var(--text-muted)" font-size="10" font-family="var(--mono)">recent runs (quality &amp; latency)</text>';
     const rowH = Math.min(18, 165 / Math.max(1, sample.length));
     sample.forEach(function (r, idx) {
       const y = 26 + idx * rowH;
@@ -1849,15 +1866,15 @@
       const scW = (sc / 100) * 140;
       const latW = (lat / maxLat) * 110;
       barsSvg += '<text x="10" y="' + (y + 10) + '" fill="var(--text-muted)" font-size="9" font-family="var(--mono)">#' + r.id + "</text>";
-      barsSvg += '<rect x="44" y="' + (y + 2) + '" width="140" height="8" rx="4" fill="rgba(148,163,184,0.12)" />';
+      barsSvg += '<rect x="44" y="' + (y + 2) + '" width="140" height="8" rx="4" fill="rgba(226,232,240,0.12)" />';
       barsSvg += '<rect x="44" y="' + (y + 2) + '" width="' + scW.toFixed(1) + '" height="8" rx="4" fill="var(--emerald)" />';
       barsSvg += '<text x="190" y="' + (y + 10) + '" fill="var(--text)" font-size="8.8" font-family="var(--mono)">' + sc.toFixed(0) + "</text>";
-      barsSvg += '<rect x="220" y="' + (y + 2) + '" width="110" height="8" rx="4" fill="rgba(148,163,184,0.12)" />';
-      barsSvg += '<rect x="220" y="' + (y + 2) + '" width="' + latW.toFixed(1) + '" height="8" rx="4" fill="var(--violet)" />';
+      barsSvg += '<rect x="220" y="' + (y + 2) + '" width="110" height="8" rx="4" fill="rgba(226,232,240,0.12)" />';
+      barsSvg += '<rect x="220" y="' + (y + 2) + '" width="' + latW.toFixed(1) + '" height="8" rx="4" fill="var(--bronze)" />';
       barsSvg += '<text x="336" y="' + (y + 10) + '" fill="var(--text-muted)" font-size="8.8" font-family="var(--mono)">' + lat.toFixed(1) + "ms</text>";
     });
 
-    // Scatter plot area on right
+    // scatter plot area on right
     const sx0 = splitX + 36;
     const sx1 = w - 20;
     const sy0 = 28;
@@ -1865,11 +1882,11 @@
     const sw = sx1 - sx0;
     const sh = sy1 - sy0;
 
-    let scatterSvg = '<text x="' + sx0 + '" y="16" fill="var(--text-muted)" font-size="10" font-family="var(--mono)">QUALITY SCORE (Y) VS LATENCY MS (X)</text>';
+    let scatterSvg = '<text x="' + sx0 + '" y="16" fill="var(--text-muted)" font-size="10" font-family="var(--mono)">quality score (y) vs latency ms (x)</text>';
     scatterSvg += '<rect x="' + sx0 + '" y="' + sy0 + '" width="' + sw + '" height="' + sh + '" rx="6" fill="var(--code-bg)" stroke="var(--border)" />';
     [25, 50, 75, 100].forEach(function (val) {
       const gy = sy1 - (val / 100) * sh;
-      scatterSvg += '<line x1="' + sx0 + '" y1="' + gy.toFixed(1) + '" x2="' + sx1 + '" y2="' + gy.toFixed(1) + '" stroke="rgba(148,163,184,0.12)" />';
+      scatterSvg += '<line x1="' + sx0 + '" y1="' + gy.toFixed(1) + '" x2="' + sx1 + '" y2="' + gy.toFixed(1) + '" stroke="rgba(226,232,240,0.1)" />';
       scatterSvg += '<text x="' + (sx0 - 5) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end" fill="var(--text-dim)" font-size="8.5" font-family="var(--mono)">' + val + "</text>";
     });
     scatterSvg += '<text x="' + sx0 + '" y="' + (h - 10) + '" fill="var(--text-dim)" font-size="8.5" font-family="var(--mono)">0 ms</text>';
@@ -1880,7 +1897,7 @@
       const lat = Math.max(0, Number(r.latency_ms) || 0);
       const px = sx0 + (lat / maxLat) * (sw - 14) + 7;
       const py = sy1 - (sc / 100) * (sh - 12) - 6;
-      const color = r.provider === "ollama" ? "var(--sky)" : (r.provider === "gemini" ? "var(--violet)" : "var(--emerald)");
+      const color = r.provider === "ollama" ? "var(--rose-gold)" : (r.provider === "gemini" ? "var(--gold)" : "var(--emerald)");
       scatterSvg += '<circle class="ml-pt" data-run-label="' + escapeHtml("#" + r.id + " " + r.model_name + " (" + r.provider + ") \u2022 " + sc.toFixed(1) + " pts \u2022 " + lat.toFixed(1) + " ms") +
         '" cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="5.5" fill="' + color + '" fill-opacity="0.85" stroke="var(--bg)" stroke-width="1.4" />';
     });
@@ -1913,23 +1930,23 @@
   function renderMlopsOverview(data) {
     const readiness = data.readiness || {};
     $("mlopsKpis").innerHTML =
-      '<div class="kpi-card"><div class="kpi-label">Experiments</div><div class="kpi-val">' + data.total_experiments + '</div><div class="muted">SQLite tracked</div></div>' +
-      '<div class="kpi-card"><div class="kpi-label">Total Runs</div><div class="kpi-val">' + data.total_runs + '</div><div class="muted">Persisted evals</div></div>' +
-      '<div class="kpi-card"><div class="kpi-label">Avg Score</div><div class="kpi-val">' + Number(data.avg_score || 0).toFixed(1) + '</div><div class="muted">Quality (0-100)</div></div>' +
-      '<div class="kpi-card"><div class="kpi-label">Avg Latency</div><div class="kpi-val">' + Number(data.avg_latency_ms || 0).toFixed(1) + ' ms</div>' +
-      '<div class="muted">MLflow: ' + (readiness.mlflow_running ? "Online" : "Offline") + "</div></div>";
+      '<div class="kpi-card"><div class="kpi-label">experiments</div><div class="kpi-val">' + data.total_experiments + '</div><div class="muted">sqlite tracked</div></div>' +
+      '<div class="kpi-card"><div class="kpi-label">total runs</div><div class="kpi-val">' + data.total_runs + '</div><div class="muted">persisted evals</div></div>' +
+      '<div class="kpi-card"><div class="kpi-label">avg score</div><div class="kpi-val">' + Number(data.avg_score || 0).toFixed(1) + '</div><div class="muted">quality (0-100)</div></div>' +
+      '<div class="kpi-card"><div class="kpi-label">avg latency</div><div class="kpi-val">' + Number(data.avg_latency_ms || 0).toFixed(1) + ' ms</div>' +
+      '<div class="muted">mlflow: ' + (readiness.mlflow_running ? "online" : "offline") + "</div></div>";
 
     const runs = data.recent_runs || [];
     renderMlopsComparisonChart(runs);
 
     const wrap = $("mlopsRunsTableWrap");
     if (!runs.length) {
-      wrap.innerHTML = '<p class="muted">No evaluation runs recorded yet. Click "Run Local Benchmark" above.</p>';
+      wrap.innerHTML = '<p class="muted">no evaluation runs recorded yet. click "run local benchmark" above.</p>';
       return;
     }
     const maxLat = Math.max(20, runs.reduce(function (m, r) { return Math.max(m, Number(r.latency_ms) || 0); }, 0));
     wrap.innerHTML =
-      "<table><thead><tr><th>Run</th><th>Experiment</th><th>Model / Provider</th><th>Score</th><th>Latency</th><th>Timestamp</th></tr></thead><tbody>" +
+      "<table><thead><tr><th>run</th><th>experiment</th><th>model / provider</th><th>score</th><th>latency</th><th>timestamp</th></tr></thead><tbody>" +
       runs.map(function (r) {
         const sc = Math.max(0, Math.min(100, Number(r.score) || 0));
         const lat = Number(r.latency_ms) || 0;
@@ -1939,11 +1956,11 @@
           "<td><strong>#" + r.id + "</strong></td>" +
           "<td><code>" + escapeHtml(r.experiment_name) + "</code>" +
           '<div class="muted" style="font-size:0.73rem;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
-          escapeHtml(r.prompt_preview) + "</div></td>" +
+          escapeHtml(toLowerUi(r.prompt_preview)) + "</div></td>" +
           "<td><code>" + escapeHtml(r.model_name) + '</code> <span class="pill">' + escapeHtml(r.provider) + "</span></td>" +
           '<td><div class="inline-meter"><div class="bar-track"><div class="bar-fill ' + scCls + '" style="width:' + sc + '%"></div></div><strong>' + sc.toFixed(1) + "</strong></div></td>" +
           '<td><div class="inline-meter"><div class="bar-track"><div class="bar-fill" style="width:' + latPct + '%"></div></div><span>' + lat.toFixed(1) + "ms</span></div></td>" +
-          '<td style="font-family:var(--mono);font-size:0.73rem;">' + escapeHtml(fmtTime(r.created_at)) + "</td>" +
+          '<td style="font-family:var(--mono);font-size:0.73rem;">' + escapeHtml(fmtTime(r.created_at).toLowerCase()) + "</td>" +
           "</tr>";
       }).join("") +
       "</tbody></table>";
@@ -1966,40 +1983,40 @@
       const prev = $("benchLatestPreview");
       prev.classList.remove("hidden");
       prev.innerHTML =
-        "<strong>Recorded Run #" + data.run.id + "</strong> &bull; Score: <strong>" + data.run.score +
-        "</strong> &bull; Latency: <strong>" + data.run.latency_ms + " ms</strong>" +
-        '<div class="muted" style="margin-top:6px;">' + escapeHtml(data.answer_preview) + "</div>";
-      showToast("Benchmark Run #" + data.run.id + " recorded (" + data.run.score + " pts)");
+        "<strong>recorded run #" + data.run.id + "</strong> &bull; score: <strong>" + data.run.score +
+        "</strong> &bull; latency: <strong>" + data.run.latency_ms + " ms</strong>" +
+        '<div class="muted" style="margin-top:6px;">' + escapeHtml(toLowerUi(data.answer_preview)) + "</div>";
+      showToast("benchmark run #" + data.run.id + " recorded (" + data.run.score + " pts)");
       loadEvents();
     } catch (err) {
-      showToast("Benchmark failed: " + err.message, "error");
+      showToast("benchmark failed: " + err.message, "error");
     } finally {
       applyRbacUi();
     }
   }
 
-  /* ---------- Ctrl+K Command Palette ---------- */
+  /* ---------- ctrl+k command palette ---------- */
   const COMMANDS = [
-    { label: "Developer: Overview & Topology", hint: "sec-overview", run: function () { switchPerspective("dev", "sec-overview"); } },
-    { label: "Developer: Workloads & Scaffolder", hint: "sec-workloads", run: function () { switchPerspective("dev", "sec-workloads"); } },
-    { label: "Developer: IaC & CI/CD Blueprints", hint: "sec-blueprints", run: function () { switchPerspective("dev", "sec-blueprints"); } },
-    { label: "Developer: Service Catalog", hint: "sec-catalog", run: function () { switchPerspective("dev", "sec-catalog"); } },
-    { label: "Developer: Cloud Emulation (AWS / Azure)", hint: "sec-cloud", run: function () { switchPerspective("dev", "sec-cloud"); } },
-    { label: "Admin / Ops: Observability (Metrics & Logs)", hint: "sec-observability", run: function () { switchPerspective("admin", "sec-observability"); } },
-    { label: "Admin / Ops: DevSecOps Policy Scan", hint: "sec-audit", run: function () { switchPerspective("admin", "sec-audit"); } },
-    { label: "Admin / Ops: Incident RCA & Runbooks", hint: "sec-rca", run: function () { switchPerspective("admin", "sec-rca"); } },
-    { label: "Admin / Ops: IAM & RBAC", hint: "sec-iam", run: function () { switchPerspective("admin", "sec-iam"); } },
-    { label: "Admin / Ops: Platform Integrations", hint: "sec-integrations", run: function () { switchPerspective("admin", "sec-integrations"); } },
-    { label: "AI & MLOps: Local LLM & AI Assistant", hint: "sec-ai-hub", run: function () { switchPerspective("ai", "sec-ai-hub"); } },
-    { label: "AI & MLOps: MLOps Tracking & Benchmarks", hint: "sec-mlops", run: function () { switchPerspective("ai", "sec-mlops"); } },
-    { label: "Action: Run DevSecOps Policy Scan", hint: "POST /api/audit", run: function () { if (canMutate()) { switchPerspective("admin", "sec-audit"); runAudit(); } else { showToast("Viewer role is read-only.", "warn"); } } },
-    { label: "Action: Run Local MLOps Benchmark", hint: "POST /api/mlops/benchmark", run: function () { if (canMutate()) { switchPerspective("ai", "sec-mlops"); runBenchmark(); } else { showToast("Viewer role is read-only.", "warn"); } } },
-    { label: "Action: Simulate CrashLoopBackOff RCA", hint: "POST /api/diagnose", run: function () { if (canMutate()) { switchPerspective("admin", "sec-rca"); runDiagnose("CrashLoopBackOff"); } else { showToast("Viewer role is read-only.", "warn"); } } },
-    { label: "Copy CLI: ./pocketshift init", hint: "clipboard", run: function () { copyText("./pocketshift init", "Copied CLI command"); } },
-    { label: "Copy CLI: ./pocketshift audit", hint: "clipboard", run: function () { copyText("./pocketshift audit", "Copied CLI command"); } },
-    { label: "Copy CLI: ./pocketshift catalog list", hint: "clipboard", run: function () { copyText("./pocketshift catalog list", "Copied CLI command"); } },
-    { label: "Copy CLI: ./pocketshift mlops-demo", hint: "clipboard", run: function () { copyText("./pocketshift mlops-demo", "Copied CLI command"); } },
-    { label: "Copy CLI: ./pocketshift status", hint: "clipboard", run: function () { copyText("./pocketshift status", "Copied CLI command"); } },
+    { label: "developer: overview & topology", hint: "sec-overview", run: function () { switchPerspective("dev", "sec-overview"); } },
+    { label: "developer: workloads & scaffolder", hint: "sec-workloads", run: function () { switchPerspective("dev", "sec-workloads"); } },
+    { label: "developer: iac & ci/cd blueprints", hint: "sec-blueprints", run: function () { switchPerspective("dev", "sec-blueprints"); } },
+    { label: "developer: service catalog", hint: "sec-catalog", run: function () { switchPerspective("dev", "sec-catalog"); } },
+    { label: "developer: cloud emulation (aws / azure)", hint: "sec-cloud", run: function () { switchPerspective("dev", "sec-cloud"); } },
+    { label: "admin / ops: observability (metrics & logs)", hint: "sec-observability", run: function () { switchPerspective("admin", "sec-observability"); } },
+    { label: "admin / ops: devsecops policy scan", hint: "sec-audit", run: function () { switchPerspective("admin", "sec-audit"); } },
+    { label: "admin / ops: incident rca & runbooks", hint: "sec-rca", run: function () { switchPerspective("admin", "sec-rca"); } },
+    { label: "admin / ops: iam & rbac", hint: "sec-iam", run: function () { switchPerspective("admin", "sec-iam"); } },
+    { label: "admin / ops: platform integrations", hint: "sec-integrations", run: function () { switchPerspective("admin", "sec-integrations"); } },
+    { label: "ai & mlops: local llm & ai assistant", hint: "sec-ai-hub", run: function () { switchPerspective("ai", "sec-ai-hub"); } },
+    { label: "ai & mlops: mlops tracking", hint: "sec-mlops", run: function () { switchPerspective("ai", "sec-mlops"); } },
+    { label: "action: run devsecops policy scan", hint: "POST /api/audit", run: function () { if (canMutate()) { switchPerspective("admin", "sec-audit"); runAudit(); } else { showToast("viewer role is read-only.", "warn"); } } },
+    { label: "action: run local mlops benchmark", hint: "POST /api/mlops/benchmark", run: function () { if (canMutate()) { switchPerspective("ai", "sec-mlops"); runBenchmark(); } else { showToast("viewer role is read-only.", "warn"); } } },
+    { label: "action: simulate CrashLoopBackOff rca", hint: "POST /api/diagnose", run: function () { if (canMutate()) { switchPerspective("admin", "sec-rca"); runDiagnose("CrashLoopBackOff"); } else { showToast("viewer role is read-only.", "warn"); } } },
+    { label: "copy cli: ./pocketshift init", hint: "clipboard", run: function () { copyText("./pocketshift init", "copied cli command"); } },
+    { label: "copy cli: ./pocketshift audit", hint: "clipboard", run: function () { copyText("./pocketshift audit", "copied cli command"); } },
+    { label: "copy cli: ./pocketshift catalog list", hint: "clipboard", run: function () { copyText("./pocketshift catalog list", "copied cli command"); } },
+    { label: "copy cli: ./pocketshift mlops-demo", hint: "clipboard", run: function () { copyText("./pocketshift mlops-demo", "copied cli command"); } },
+    { label: "copy cli: ./pocketshift status", hint: "clipboard", run: function () { copyText("./pocketshift status", "copied cli command"); } },
   ];
 
   function openCmdPalette() {
@@ -2023,7 +2040,7 @@
     state.cmdActiveIdx = 0;
     const list = $("cmdList");
     if (!state.cmdFiltered.length) {
-      list.innerHTML = '<div class="muted" style="padding:12px;">No matching commands.</div>';
+      list.innerHTML = '<div class="muted" style="padding:12px;">no matching commands.</div>';
       return;
     }
     list.innerHTML = state.cmdFiltered.map(function (c, i) {
@@ -2095,7 +2112,7 @@
     });
 
     $("refreshAllBtn").addEventListener("click", function () {
-      refreshAll().then(function () { showToast("Refreshed control plane state"); });
+      refreshAll().then(function () { showToast("refreshed control plane state"); });
     });
     $("refreshWorkspaceBtn").addEventListener("click", loadWorkspaceSummary);
 
@@ -2122,7 +2139,7 @@
     $("blueprintRunBtn").addEventListener("click", runBlueprints);
     $("copyBlueprintFileBtn").addEventListener("click", function () {
       if (state.blueprints && state.activeBlueprintFile) {
-        copyText(state.blueprints.files[state.activeBlueprintFile], "Copied " + state.activeBlueprintFile);
+        copyText(state.blueprints.files[state.activeBlueprintFile], "copied " + state.activeBlueprintFile);
       }
     });
 
@@ -2147,7 +2164,7 @@
     $("obsAutoRefreshToggle").addEventListener("click", function () {
       state.obsAutoRefresh = !state.obsAutoRefresh;
       const b = $("obsAutoRefreshToggle");
-      b.textContent = "Auto-Refresh: " + (state.obsAutoRefresh ? "ON" : "OFF");
+      b.textContent = "auto-refresh: " + (state.obsAutoRefresh ? "on" : "off");
       b.setAttribute("aria-pressed", String(state.obsAutoRefresh));
       if (state.obsAutoRefresh) startObsAutoRefresh();
       else stopObsAutoRefresh();
@@ -2174,7 +2191,7 @@
       const txt = (state.visibleLogs || []).map(function (l) {
         return l.ts + " [" + l.level + "] " + l.component + ": " + l.message;
       }).join("\n");
-      copyText(txt, "Copied logs");
+      copyText(txt, "copied logs");
     });
 
     // Policy Scan & History
@@ -2206,13 +2223,13 @@
     $("diagnoseCustomBtn").addEventListener("click", function () {
       const logs = ($("customLogs").value || "").trim();
       if (!logs) {
-        showToast("Paste container or cluster logs first, or click a quick scenario.", "warn");
+        showToast("paste container or cluster logs first, or click a quick scenario.", "warn");
         return;
       }
       runDiagnose("", logs);
     });
     $("copyRunbookBtn").addEventListener("click", function () {
-      if (state.currentDiagnosis) copyText(state.currentDiagnosis.markdown_runbook, "Copied Markdown runbook");
+      if (state.currentDiagnosis) copyText(state.currentDiagnosis.markdown_runbook, "copied markdown runbook");
     });
     $("exportDiagMdBtn").addEventListener("click", function () {
       const did = state.currentDiagnosis && (state.currentDiagnosis.diagnosis_id || state.currentDiagnosis.id);
@@ -2238,7 +2255,7 @@
     document.querySelectorAll("[data-ai-prompt]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         if (!canMutate()) {
-          showToast("Viewer role is read-only.", "warn");
+          showToast("viewer role is read-only.", "warn");
           return;
         }
         $("aiQuestionInput").value = btn.getAttribute("data-ai-prompt");
@@ -2292,7 +2309,7 @@
     document.addEventListener("click", function (ev) {
       const btn = ev.target && ev.target.closest ? ev.target.closest("[data-copy-val]") : null;
       if (btn) {
-        copyText(btn.getAttribute("data-copy-val"), "Copied");
+        copyText(btn.getAttribute("data-copy-val"), "copied");
       }
     });
   }

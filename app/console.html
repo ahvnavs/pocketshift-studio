@@ -3,242 +3,270 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PocketShift v2.0 — Local Cloud, DevOps &amp; AI Control Plane</title>
+  <title>pocketshift v2.0 — local cloud, devops &amp; ai control plane</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
   <link rel="stylesheet" href="/static/console.css" />
 </head>
 <body>
-  <!-- Full-Viewport Global IAM Sign-In Gate -->
+  <!-- full-viewport global iam sign-in gate -->
   <div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
+    <div class="auth-backdrop" aria-hidden="true">
+      <svg viewBox="0 0 512 512" class="pocketshift-logo pocketshift-logo-backdrop">
+        <circle cx="256" cy="256" r="216" fill="none" stroke="#F472B6" stroke-width="14"/>
+        <g transform="translate(256,256)">
+          <circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/>
+          <g transform="rotate(60)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+          <g transform="rotate(120)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+          <g transform="rotate(180)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+          <g transform="rotate(240)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+          <g transform="rotate(300)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+        </g>
+      </svg>
+    </div>
     <div class="auth-card">
       <div class="auth-brand">
         <div class="logo-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"></polygon>
-            <circle cx="12" cy="12" r="3.2"></circle>
+          <svg viewBox="0 0 512 512" class="pocketshift-logo">
+            <circle cx="256" cy="256" r="216" fill="none" stroke="#F472B6" stroke-width="14"/>
+            <g transform="translate(256,256)">
+              <circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/>
+              <g transform="rotate(60)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(120)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(180)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(240)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(300)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+            </g>
           </svg>
         </div>
         <div>
-          <h1 class="auth-title" id="authGateTitle">PocketShift Control Plane</h1>
-          <p class="auth-sub">Global IAM &amp; RBAC Sign In &bull; v2.0.0</p>
+          <h1 class="auth-title" id="authGateTitle">pocketshift control plane</h1>
+          <p class="auth-sub">global iam &amp; rbac sign in &bull; v2.0.0</p>
         </div>
       </div>
 
       <div class="auth-form">
         <label class="field-label">
-          <span>Username</span>
+          <span>username</span>
           <input class="input" id="authUser" type="text" placeholder="admin" value="admin" autocomplete="username" />
         </label>
         <label class="field-label">
-          <span>Password</span>
-          <input class="input" id="authPass" type="password" placeholder="Enter password from .pocketshift/wired.env" autocomplete="current-password" />
+          <span>password</span>
+          <input class="input" id="authPass" type="password" placeholder="enter password from .pocketshift/wired.env" autocomplete="current-password" />
         </label>
         <div class="auth-error" id="authError" role="alert"></div>
-        <button class="btn primary" id="authSubmitBtn" type="button">Sign In to Workbench</button>
+        <button class="btn primary" id="authSubmitBtn" type="button">sign in</button>
       </div>
 
       <div class="auth-hint">
-        <strong>Bootstrap Credentials:</strong> On first startup, your one-time <code>cluster-admin</code> password is generated in
-        <code>.pocketshift/wired.env</code> under <code>POCKETSHIFT_ADMIN_PASSWORD</code>. Sessions are persisted via HttpOnly cookie across all perspectives.
+        <strong>bootstrap credentials:</strong> on first startup, your one-time <code>cluster-admin</code> password is generated in
+        <code>.pocketshift/wired.env</code> under <code>POCKETSHIFT_ADMIN_PASSWORD</code>. sessions are persisted via httponly cookie across all perspectives.
       </div>
     </div>
   </div>
 
-  <!-- Authenticated Workbench Shell -->
+  <!-- authenticated workbench shell -->
   <div class="app-shell hidden" id="appShell">
-    <!-- Left Navigation Sidebar -->
-    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+    <!-- left navigation sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="primary navigation">
       <div class="sidebar-brand">
         <div class="logo-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"></polygon>
-            <circle cx="12" cy="12" r="3"></circle>
+          <svg viewBox="0 0 512 512" class="pocketshift-logo">
+            <circle cx="256" cy="256" r="216" fill="none" stroke="#F472B6" stroke-width="14"/>
+            <g transform="translate(256,256)">
+              <circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/>
+              <g transform="rotate(60)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(120)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(180)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(240)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(300)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+            </g>
           </svg>
         </div>
         <div class="brand-text">
-          <div class="brand-name">PocketShift</div>
-          <div class="brand-sub">Control Plane <span id="versionPill" class="version-tag">v2.0.0</span></div>
+          <div class="brand-name">pocketshift</div>
+          <div class="brand-sub">control plane <span id="versionPill" class="version-tag">v2.0.0</span></div>
         </div>
       </div>
 
       <div class="sidebar-section">
-        <div class="nav-label">Developer</div>
+        <div class="nav-label">developer</div>
         <button class="nav-item active" data-perspective="dev" data-target="sec-overview" type="button">
-          <span class="nav-dot"></span> Overview &amp; Topology
+          <span class="nav-dot"></span> overview &amp; topology
         </button>
         <button class="nav-item" data-perspective="dev" data-target="sec-workloads" type="button">
-          <span class="nav-dot"></span> Workloads &amp; Scaffolder
+          <span class="nav-dot"></span> workloads &amp; scaffolder
         </button>
         <button class="nav-item" data-perspective="dev" data-target="sec-blueprints" type="button">
-          <span class="nav-dot"></span> IaC &amp; CI/CD Blueprints
+          <span class="nav-dot"></span> iac &amp; ci/cd blueprints
         </button>
         <button class="nav-item" data-perspective="dev" data-target="sec-catalog" type="button">
-          <span class="nav-dot"></span> Service Catalog
+          <span class="nav-dot"></span> service catalog
         </button>
         <button class="nav-item" data-perspective="dev" data-target="sec-cloud" type="button">
-          <span class="nav-dot"></span> Cloud Emulation (AWS / Azure)
+          <span class="nav-dot"></span> cloud emulation (aws / azure)
         </button>
       </div>
 
       <div class="sidebar-section">
-        <div class="nav-label">Admin / Ops</div>
+        <div class="nav-label">admin / ops</div>
         <button class="nav-item" data-perspective="admin" data-target="sec-observability" type="button">
-          <span class="nav-dot"></span> Observability (Metrics &amp; Logs)
+          <span class="nav-dot"></span> observability (metrics &amp; logs)
         </button>
         <button class="nav-item" data-perspective="admin" data-target="sec-audit" type="button">
-          <span class="nav-dot"></span> DevSecOps Policy Scan
+          <span class="nav-dot"></span> devsecops policy scan
         </button>
         <button class="nav-item" data-perspective="admin" data-target="sec-rca" type="button">
-          <span class="nav-dot"></span> Incident RCA &amp; Runbooks
+          <span class="nav-dot"></span> incident rca &amp; runbooks
         </button>
         <button class="nav-item" data-perspective="admin" data-target="sec-iam" id="navIamBtn" type="button">
-          <span class="nav-dot"></span> IAM &amp; RBAC
-          <span class="nav-lock-tag hidden" id="navIamLock">ADMIN</span>
+          <span class="nav-dot"></span> iam &amp; rbac
+          <span class="nav-lock-tag hidden" id="navIamLock">admin</span>
         </button>
         <button class="nav-item" data-perspective="admin" data-target="sec-integrations" type="button">
-          <span class="nav-dot"></span> Platform Integrations
+          <span class="nav-dot"></span> platform integrations
         </button>
       </div>
 
       <div class="sidebar-section">
-        <div class="nav-label">AI &amp; MLOps</div>
+        <div class="nav-label">ai &amp; mlops</div>
         <button class="nav-item" data-perspective="ai" data-target="sec-ai-hub" type="button">
-          <span class="nav-dot"></span> Local LLM &amp; AI Assistant
+          <span class="nav-dot"></span> local llm &amp; ai assistant
         </button>
         <button class="nav-item" data-perspective="ai" data-target="sec-mlops" type="button">
-          <span class="nav-dot"></span> MLOps Tracking &amp; Benchmarks
+          <span class="nav-dot"></span> mlops tracking
         </button>
       </div>
 
       <div class="sidebar-footer">
         <div class="sys-mini" id="sidebarSysMeta">
-          <div class="sys-mini-row"><span>Workspace</span><strong>Read-Only (:ro)</strong></div>
-          <div class="sys-mini-row"><span>Core Limit</span><strong>&le; 256 MB / svc</strong></div>
-          <div class="sys-mini-row"><span>Idle Catalog</span><strong>0 MB RAM</strong></div>
+          <div class="sys-mini-row"><span>workspace</span><strong>read-only (:ro)</strong></div>
+          <div class="sys-mini-row"><span>core limit</span><strong>&le; 256 mb / svc</strong></div>
+          <div class="sys-mini-row"><span>idle catalog</span><strong>0 mb ram</strong></div>
         </div>
         <button class="btn btn-ghost btn-full" id="openCmdPaletteSide" type="button">
-          <span>Command Palette</span>
-          <kbd>Ctrl+K</kbd>
+          <span>command palette</span>
+          <kbd>ctrl+k</kbd>
         </button>
       </div>
     </aside>
 
-    <!-- Main Workspace Shell -->
+    <!-- main workspace shell -->
     <div class="main-wrap">
-      <!-- Top Status Bar -->
+      <!-- top status bar -->
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="Toggle Menu">&#9776;</button>
-          <div class="perspective-switcher" role="tablist" aria-label="Perspective Switcher">
-            <button class="persp-btn active" data-switch-persp="dev" type="button">Developer</button>
-            <button class="persp-btn" data-switch-persp="admin" type="button">Admin / Ops</button>
-            <button class="persp-btn" data-switch-persp="ai" type="button">AI &amp; MLOps</button>
+          <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="toggle menu">&#9776;</button>
+          <div class="perspective-switcher" role="tablist" aria-label="perspective switcher">
+            <button class="persp-btn active" data-switch-persp="dev" type="button">developer</button>
+            <button class="persp-btn" data-switch-persp="admin" type="button">admin / ops</button>
+            <button class="persp-btn" data-switch-persp="ai" type="button">ai &amp; mlops</button>
           </div>
         </div>
 
         <div class="topbar-right">
-          <span class="pill state-pill" id="stateBadge" title="Detected Workspace State">State: ...</span>
-          <span class="pill edition-pill" id="editionBadge" title="PocketShift Edition">PRO</span>
-          <span class="pill host-pill" id="hostDbBadge" title="Host OS &amp; SQLite Database Status">Host: ... | DB: ...</span>
-          <span class="pill sse-pill" id="sseBadge" title="Live SSE Stream Status">
+          <span class="pill state-pill" id="stateBadge" title="detected workspace state">state: ...</span>
+          <span class="pill edition-pill" id="editionBadge" title="pocketshift edition">pro</span>
+          <span class="pill host-pill" id="hostDbBadge" title="host os &amp; sqlite database status">host: ... | db: ...</span>
+          <span class="pill sse-pill" id="sseBadge" title="live sse stream status">
             <span class="pulse-dot" id="sseDot"></span>
-            <span id="sseLabel">Live</span>
+            <span id="sseLabel">live</span>
           </span>
-          <div class="user-chip" id="authUserChip" title="Authenticated Global Session">
+          <div class="user-chip" id="authUserChip" title="authenticated global session">
             <span id="authUsernameLabel">admin</span>
             <span class="role-pill role-cluster-admin" id="authRoleBadge">cluster-admin</span>
           </div>
-          <button class="btn btn-sm" id="logoutBtn" type="button">Sign Out</button>
-          <button class="icon-btn" id="cmdPaletteBtn" type="button" title="Command Palette (Ctrl+K)">
-            <kbd>Ctrl+K</kbd>
+          <button class="btn btn-sm" id="logoutBtn" type="button">sign out</button>
+          <button class="icon-btn" id="cmdPaletteBtn" type="button" title="command palette (ctrl+k)">
+            <kbd>ctrl+k</kbd>
           </button>
-          <button class="btn btn-sm" id="refreshAllBtn" type="button">Refresh</button>
+          <button class="btn btn-sm" id="refreshAllBtn" type="button">refresh</button>
         </div>
       </header>
 
       <main class="content">
         <!-- ================================================================
-             PERSPECTIVE 1: DEVELOPER
+             perspective 1: developer
              ================================================================ -->
         <section id="view-dev" class="perspective-view active">
-          <!-- Dismissible Quickstart Banner -->
+          <!-- dismissible quickstart banner -->
           <div class="quickstart-banner" id="quickstartBanner">
             <div class="quickstart-head">
               <div>
-                <span class="eyebrow-tag">WORKBENCH CONTROL PLANE</span>
-                <h2 class="quickstart-title">PocketShift v2.0 &mdash; Non-Destructive Local Cloud &amp; DevOps Workbench</h2>
-                <p class="muted" id="stateDetail">Inspecting workspace read-only without modifying source files...</p>
+                <span class="eyebrow-tag">workbench control plane</span>
+                <h2 class="quickstart-title">pocketshift v2.0 &mdash; non-destructive local cloud &amp; devops workbench</h2>
+                <p class="muted" id="stateDetail">inspecting workspace read-only without modifying source files...</p>
               </div>
-              <button class="icon-btn" id="dismissQuickstartBtn" type="button" title="Dismiss banner">&times;</button>
+              <button class="icon-btn" id="dismissQuickstartBtn" type="button" title="dismiss banner">&times;</button>
             </div>
             <div class="quickstart-steps">
               <button class="qs-step" id="qsInspectBtn" type="button">
                 <span class="qs-num">1</span>
                 <span>
-                  <strong>Inspect Topology &amp; Readiness</strong>
-                  <small>Review live service wiring &amp; codebase composition</small>
+                  <strong>inspect topology &amp; readiness</strong>
+                  <small>review live service wiring &amp; codebase composition</small>
                 </span>
               </button>
               <button class="qs-step" id="qsAuditBtn" type="button">
                 <span class="qs-num">2</span>
                 <span>
-                  <strong>Run DevSecOps Policy Scan</strong>
-                  <small>Audit Dockerfiles, K8s manifests &amp; Terraform IaC</small>
+                  <strong>run devsecops policy scan</strong>
+                  <small>audit dockerfiles, k8s manifests &amp; terraform iac</small>
                 </span>
               </button>
               <button class="qs-step" id="qsDemoBtn" type="button">
                 <span class="qs-num">3</span>
                 <span>
-                  <strong>Run Incident RCA Drill</strong>
-                  <small>Simulate CrashLoopBackOff or benchmark local AI</small>
+                  <strong>run incident rca drill</strong>
+                  <small>simulate CrashLoopBackOff or benchmark local ai</small>
                 </span>
               </button>
             </div>
           </div>
 
-          <!-- Overview & Interactive Architecture Topology + Workspace Readiness -->
+          <!-- overview & interactive architecture topology + workspace readiness -->
           <div class="panel" id="sec-overview">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">ARCHITECTURE &amp; AUTO-WIRING</span>
-                <h2 class="panel-title">Overview &amp; Interactive Topology</h2>
-                <p class="panel-sub">Layered SVG control plane, observability, workload, and auto-wired catalog topology. Click any node to inspect.</p>
+                <span class="eyebrow-tag">architecture &amp; auto-wiring</span>
+                <h2 class="panel-title">overview &amp; topology</h2>
+                <p class="panel-sub">layered svg control plane, observability, workload, and auto-wired catalog topology. click any node to inspect.</p>
               </div>
               <div class="row-actions">
                 <span class="pill" id="topologyCountPill">0 nodes</span>
-                <a class="btn btn-sm" id="linkProm" href="http://localhost:9090" target="_blank" rel="noopener">Prometheus</a>
-                <a class="btn btn-sm" id="linkGrafana" href="http://localhost:3000" target="_blank" rel="noopener">Grafana</a>
-                <a class="btn btn-sm" id="linkDocs" href="/docs" target="_blank" rel="noopener">OpenAPI</a>
+                <a class="btn btn-sm" id="linkProm" href="http://localhost:9090" target="_blank" rel="noopener">prometheus</a>
+                <a class="btn btn-sm" id="linkGrafana" href="http://localhost:3000" target="_blank" rel="noopener">grafana</a>
+                <a class="btn btn-sm" id="linkDocs" href="/docs" target="_blank" rel="noopener">openapi</a>
               </div>
             </div>
 
             <div class="topology-layout">
               <div class="topology-canvas-wrap">
-                <svg id="topologySvg" viewBox="0 0 900 410" class="topology-svg" role="img" aria-label="Interactive Architecture Topology Graph"></svg>
+                <svg id="topologySvg" viewBox="0 0 900 410" class="topology-svg" role="img" aria-label="interactive architecture topology graph"></svg>
                 <div class="topology-legend">
-                  <span><i class="leg-dot healthy"></i> Healthy / Wired</span>
-                  <span><i class="leg-dot app"></i> Workload / App</span>
-                  <span><i class="leg-dot idle"></i> Idle (0 MB RAM)</span>
-                  <span><i class="leg-dot locked"></i> Pro Profile Locked</span>
+                  <span><i class="leg-dot healthy"></i> healthy / wired</span>
+                  <span><i class="leg-dot app"></i> workload / app</span>
+                  <span><i class="leg-dot idle"></i> idle (0 mb ram)</span>
+                  <span><i class="leg-dot locked"></i> pro profile locked</span>
                 </div>
               </div>
               <aside class="node-drawer" id="topologyDrawer">
                 <div class="drawer-empty" id="drawerContent">
-                  <div class="drawer-title">Node Inspector</div>
-                  <p class="muted">Select any node in the SVG topology graph to inspect status, image tag, port bindings, wired env vars, and CLI commands.</p>
+                  <div class="drawer-title">node inspector</div>
+                  <p class="muted">select any node in the svg topology graph to inspect status, image tag, port bindings, wired env vars, and cli commands.</p>
                 </div>
               </aside>
             </div>
 
-            <!-- Workspace Composition & Readiness Subpanel -->
+            <!-- workspace composition & readiness subpanel -->
             <div class="subpanel" style="margin-top:16px;">
               <div class="panel-head" style="margin-bottom:12px;">
                 <div>
-                  <div class="subpanel-title" style="margin:0;">Workspace Composition &amp; Production Readiness</div>
-                  <p class="muted" style="font-size:0.78rem;margin-top:2px;">Read-only scan of <code id="wsPathLabel">/workspace</code> (source files remain untouched).</p>
+                  <div class="subpanel-title" style="margin:0;">workspace composition &amp; production readiness</div>
+                  <p class="muted" style="font-size:0.78rem;margin-top:2px;">read-only scan of <code id="wsPathLabel">/workspace</code> (source files remain untouched).</p>
                 </div>
                 <div class="row-actions">
-                  <span class="pill ok-pill" id="wsReadOnlyBadge">Read-Only (:ro)</span>
-                  <button class="btn btn-sm" id="refreshWorkspaceBtn" type="button">Re-scan Workspace</button>
+                  <span class="pill ok-pill" id="wsReadOnlyBadge">read-only (:ro)</span>
+                  <button class="btn btn-sm" id="refreshWorkspaceBtn" type="button">re-scan workspace</button>
                 </div>
               </div>
 
@@ -251,27 +279,27 @@
                     </svg>
                     <div class="ring-text">
                       <strong id="wsScoreVal">--</strong>
-                      <span>Readiness</span>
+                      <span>readiness</span>
                     </div>
                   </div>
                   <div class="ws-stats-mini">
-                    <div><strong id="wsTotalFiles">0</strong><span>Files</span></div>
-                    <div><strong id="wsTotalDirs">0</strong><span>Dirs</span></div>
+                    <div><strong id="wsTotalFiles">0</strong><span>files</span></div>
+                    <div><strong id="wsTotalDirs">0</strong><span>dirs</span></div>
                   </div>
                 </div>
 
                 <div class="ws-meta-col">
                   <div class="meta-block">
-                    <div class="meta-label">Languages &amp; Frameworks</div>
+                    <div class="meta-label">languages &amp; frameworks</div>
                     <div class="chip-list" id="wsLangsChips"></div>
                     <div class="chip-list" id="wsFrameworksChips" style="margin-top:6px;"></div>
                   </div>
                   <div class="meta-block">
-                    <div class="meta-label">CNCF Infrastructure Signals</div>
+                    <div class="meta-label">cncf infrastructure signals</div>
                     <div class="chip-list" id="wsInfraFlags"></div>
                   </div>
                   <div class="meta-block" style="margin-bottom:0;">
-                    <div class="meta-label">Repository File Composition</div>
+                    <div class="meta-label">repository file composition</div>
                     <div class="stacked-bar" id="wsCompositionBar"></div>
                     <div class="stacked-legend" id="wsCompositionLegend"></div>
                     <div class="file-bars" id="wsFileTypes" style="margin-top:10px;"></div>
@@ -279,37 +307,37 @@
                 </div>
 
                 <div class="ws-checks-col">
-                  <div class="meta-label">Production Readiness Checklist</div>
+                  <div class="meta-label">production readiness checklist</div>
                   <div class="checklist-box" id="wsChecklist"></div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Workloads & Scaffolder -->
+          <!-- workloads & scaffolder -->
           <div class="panel" id="sec-workloads">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">WORKLOAD PROVISIONING</span>
-                <h2 class="panel-title">Workloads &amp; Scaffolder</h2>
-                <p class="panel-sub">Scaffold non-root starter workloads into <code>.pocketshift/apps/</code> with auto-injected <code>.env.pocketshift</code> wiring.</p>
+                <span class="eyebrow-tag">workload provisioning</span>
+                <h2 class="panel-title">workloads &amp; scaffolder</h2>
+                <p class="panel-sub">scaffold non-root starter workloads into <code>.pocketshift/apps/</code> with auto-injected <code>.env.pocketshift</code> wiring.</p>
               </div>
             </div>
             <div class="template-cards" id="templateCards"></div>
             <div class="form-row">
-              <input class="input" id="scaffoldAppName" type="text" placeholder="Workload name (e.g. billing-api)" value="demo-api" />
-              <button class="btn primary" id="scaffoldRunBtn" type="button">Scaffold Workload</button>
+              <input class="input" id="scaffoldAppName" type="text" placeholder="workload name (e.g. billing-api)" value="demo-api" />
+              <button class="btn primary" id="scaffoldRunBtn" type="button">scaffold app</button>
             </div>
             <div class="result-box hidden" id="scaffoldResult"></div>
           </div>
 
-          <!-- IaC & CI/CD Blueprints -->
+          <!-- iac & ci/cd blueprints -->
           <div class="panel" id="sec-blueprints">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">INFRASTRUCTURE AS CODE</span>
-                <h2 class="panel-title">IaC &amp; CI/CD Blueprints</h2>
-                <p class="panel-sub">Generate hardened non-root Dockerfiles, Kubernetes Deployment/Service YAML, Terraform modules, and least-privilege GitHub Actions workflows.</p>
+                <span class="eyebrow-tag">infrastructure as code</span>
+                <h2 class="panel-title">iac &amp; ci/cd blueprints</h2>
+                <p class="panel-sub">generate hardened non-root dockerfiles, kubernetes deployment/service yaml, terraform modules, and least-privilege github actions workflows.</p>
               </div>
             </div>
             <div class="form-row">
@@ -319,149 +347,149 @@
                 <option value="go-service">go-service</option>
                 <option value="ai-rag-api">ai-rag-api</option>
               </select>
-              <input class="input" id="blueprintAppName" type="text" placeholder="Service name" value="pocketshift-app" />
-              <button class="btn primary" id="blueprintRunBtn" type="button">Generate Blueprints</button>
+              <input class="input" id="blueprintAppName" type="text" placeholder="service name" value="pocketshift-app" />
+              <button class="btn primary" id="blueprintRunBtn" type="button">generate blueprints</button>
             </div>
             <div id="blueprintPreview" class="blueprint-preview hidden">
               <div class="bp-header">
                 <span class="muted" id="bpPathMeta"></span>
-                <button class="btn btn-sm" id="copyBlueprintFileBtn" type="button">Copy Active File</button>
+                <button class="btn btn-sm" id="copyBlueprintFileBtn" type="button">copy active file</button>
               </div>
               <div class="file-tabs" id="bpFileTabs"></div>
               <pre class="code-viewer" id="bpCodeViewer"></pre>
             </div>
           </div>
 
-          <!-- Service Catalog -->
+          <!-- service catalog -->
           <div class="panel" id="sec-catalog">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">ON-DEMAND COMPOSE PROFILES</span>
-                <h2 class="panel-title">Service Catalog</h2>
-                <p class="panel-sub">Zero idle RAM: optional catalog services consume 0 MB until installed via <code>./pocketshift catalog install</code>.</p>
+                <span class="eyebrow-tag">on-demand compose profiles</span>
+                <h2 class="panel-title">service catalog</h2>
+                <p class="panel-sub">zero idle ram: optional catalog services consume 0 mb until installed via <code>./pocketshift catalog install</code>.</p>
               </div>
               <div class="filter-pills" id="catalogFilters">
-                <button class="filter-pill active" data-cat-filter="all" type="button">All (7)</button>
-                <button class="filter-pill" data-cat-filter="running" type="button">Running</button>
-                <button class="filter-pill" data-cat-filter="community" type="button">Community</button>
-                <button class="filter-pill" data-cat-filter="pro" type="button">Pro</button>
+                <button class="filter-pill active" data-cat-filter="all" type="button">all (7)</button>
+                <button class="filter-pill" data-cat-filter="running" type="button">running</button>
+                <button class="filter-pill" data-cat-filter="community" type="button">community</button>
+                <button class="filter-pill" data-cat-filter="pro" type="button">pro</button>
               </div>
             </div>
             <div class="cards-grid" id="catalogGrid"></div>
           </div>
 
-          <!-- Cloud Emulation (AWS / Azure) -->
+          <!-- cloud emulation (aws / azure) -->
           <div class="panel" id="sec-cloud">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">LOCAL CLOUD LAB</span>
-                <h2 class="panel-title">Cloud Emulation (AWS / Azure)</h2>
-                <p class="panel-sub">Live probe status and copy-ready CLI, SDK, and Terraform snippets for LocalStack AWS, Azurite Azure, PostgreSQL, and Redis.</p>
+                <span class="eyebrow-tag">local cloud lab</span>
+                <h2 class="panel-title">cloud emulation (aws / azure)</h2>
+                <p class="panel-sub">live probe status and copy-ready cli, sdk, and terraform snippets for localstack aws, azurite azure, postgresql, and redis.</p>
               </div>
-              <span class="pill ok-pill" id="cloudZeroCostBadge">$0 Cloud Spend</span>
+              <span class="pill ok-pill" id="cloudZeroCostBadge">$0 cloud spend</span>
             </div>
             <div class="cloud-lab-body" id="cloudLabBody">
-              Loading Cloud Emulation probes &amp; connection snippets...
+              loading cloud emulation probes &amp; connection snippets...
             </div>
           </div>
         </section>
 
         <!-- ================================================================
-             PERSPECTIVE 2: ADMIN / OPS
+             perspective 2: admin / ops
              ================================================================ -->
         <section id="view-admin" class="perspective-view">
-          <!-- Observability (Metrics & Logs) -->
+          <!-- observability (metrics & logs) -->
           <div class="panel" id="sec-observability">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">TELEMETRY &amp; DIAGNOSTICS</span>
-                <h2 class="panel-title">Observability (Metrics &amp; Logs)</h2>
-                <p class="panel-sub">Live Prometheus time-series metrics (with SQLite historical fallback), structured ring-buffer logs, and SSE event stream.</p>
+                <span class="eyebrow-tag">telemetry &amp; diagnostics</span>
+                <h2 class="panel-title">observability (metrics &amp; logs)</h2>
+                <p class="panel-sub">live prometheus time-series metrics (with sqlite historical fallback), structured ring-buffer logs, and sse event stream.</p>
               </div>
               <div class="row-actions">
-                <span class="pill" id="obsSourceBadge">Source: ...</span>
+                <span class="pill" id="obsSourceBadge">source: ...</span>
                 <div class="filter-pills" id="obsRangeFilters">
                   <button class="filter-pill active" data-obs-range="15m" type="button">15m</button>
                   <button class="filter-pill" data-obs-range="1h" type="button">1h</button>
                   <button class="filter-pill" data-obs-range="6h" type="button">6h</button>
                 </div>
-                <button class="btn btn-sm" id="obsAutoRefreshToggle" type="button" aria-pressed="true">Auto-Refresh: ON</button>
-                <a class="btn btn-sm" id="adminProm" href="http://localhost:9090" target="_blank" rel="noopener">Prometheus</a>
-                <a class="btn btn-sm" id="adminGrafana" href="http://localhost:3000" target="_blank" rel="noopener">Grafana</a>
-                <a class="btn btn-sm" id="adminDocs" href="/docs" target="_blank" rel="noopener">OpenAPI</a>
+                <button class="btn btn-sm" id="obsAutoRefreshToggle" type="button" aria-pressed="true">auto-refresh: on</button>
+                <a class="btn btn-sm" id="adminProm" href="http://localhost:9090" target="_blank" rel="noopener">prometheus</a>
+                <a class="btn btn-sm" id="adminGrafana" href="http://localhost:3000" target="_blank" rel="noopener">grafana</a>
+                <a class="btn btn-sm" id="adminDocs" href="/docs" target="_blank" rel="noopener">openapi</a>
               </div>
             </div>
 
-            <!-- 4 Live Time-Series SVG Area/Line Charts -->
+            <!-- 4 live time-series svg area/line charts -->
             <div class="charts-grid" id="obsMetricsGrid">
-              <div class="chart-card"><div class="muted">Loading live metrics...</div></div>
+              <div class="chart-card"><div class="muted">loading live metrics...</div></div>
             </div>
 
-            <!-- Structured Log Explorer -->
+            <!-- structured log explorer -->
             <div class="subpanel" style="margin-bottom:16px;">
               <div class="panel-head" style="margin-bottom:10px;">
                 <div>
-                  <div class="subpanel-title" style="margin:0;">Structured Log Explorer</div>
-                  <p class="muted" style="font-size:0.77rem;">Click any log line to inspect structured JSON details. Secrets and Bearer tokens are automatically redacted.</p>
+                  <div class="subpanel-title" style="margin:0;">structured log explorer</div>
+                  <p class="muted" style="font-size:0.77rem;">click any log line to inspect structured json details. secrets and bearer tokens are automatically redacted.</p>
                 </div>
                 <div class="row-actions">
                   <span class="pill" id="logCountPill">0 logs</span>
-                  <button class="btn btn-sm" id="copyLogsBtn" type="button">Copy Visible Logs</button>
-                  <button class="btn btn-sm" id="refreshLogsBtn" type="button">Refresh Logs</button>
+                  <button class="btn btn-sm" id="copyLogsBtn" type="button">copy visible logs</button>
+                  <button class="btn btn-sm" id="refreshLogsBtn" type="button">refresh logs</button>
                 </div>
               </div>
 
               <div class="log-toolbar">
                 <div class="filter-pills" id="logLevelFilters">
-                  <button class="filter-pill active" data-log-level="ALL" type="button">ALL</button>
-                  <button class="filter-pill" data-log-level="INFO" type="button">INFO</button>
-                  <button class="filter-pill" data-log-level="WARN" type="button">WARN</button>
-                  <button class="filter-pill" data-log-level="ERROR" type="button">ERROR</button>
+                  <button class="filter-pill active" data-log-level="ALL" type="button">all</button>
+                  <button class="filter-pill" data-log-level="INFO" type="button">info</button>
+                  <button class="filter-pill" data-log-level="WARN" type="button">warn</button>
+                  <button class="filter-pill" data-log-level="ERROR" type="button">error</button>
                 </div>
                 <div class="row-actions">
-                  <input class="input input-sm" id="logComponentInput" type="text" placeholder="Component (e.g. api, auth, audit)" />
-                  <input class="input input-sm" id="logSearchInput" type="text" placeholder="Search log messages..." />
+                  <input class="input input-sm" id="logComponentInput" type="text" placeholder="component (e.g. api, auth, audit)" />
+                  <input class="input input-sm" id="logSearchInput" type="text" placeholder="search log messages..." />
                 </div>
               </div>
 
               <div class="log-terminal" id="logTerminal">
-                <div class="muted" style="padding:12px;">Loading structured platform logs...</div>
+                <div class="muted" style="padding:12px;">loading structured platform logs...</div>
               </div>
             </div>
 
-            <!-- Live SSE Activity Timeline -->
+            <!-- live sse activity timeline -->
             <div class="subpanel">
               <div class="panel-head" style="margin-bottom:10px;">
-                <div class="subpanel-title" style="margin:0;">Live Control Plane Activity Stream (SSE)</div>
+                <div class="subpanel-title" style="margin:0;">live control plane activity stream (sse)</div>
                 <div class="filter-pills" id="eventCategoryFilters">
-                  <button class="filter-pill active" data-evt-cat="" type="button">All</button>
-                  <button class="filter-pill" data-evt-cat="audit" type="button">Audits</button>
-                  <button class="filter-pill" data-evt-cat="diagnose" type="button">RCA</button>
-                  <button class="filter-pill" data-evt-cat="new-app" type="button">Workloads</button>
-                  <button class="filter-pill" data-evt-cat="catalog" type="button">Catalog</button>
-                  <button class="filter-pill" data-evt-cat="mlops" type="button">MLOps</button>
+                  <button class="filter-pill active" data-evt-cat="" type="button">all</button>
+                  <button class="filter-pill" data-evt-cat="audit" type="button">audits</button>
+                  <button class="filter-pill" data-evt-cat="diagnose" type="button">rca</button>
+                  <button class="filter-pill" data-evt-cat="new-app" type="button">workloads</button>
+                  <button class="filter-pill" data-evt-cat="catalog" type="button">catalog</button>
+                  <button class="filter-pill" data-evt-cat="mlops" type="button">mlops</button>
                 </div>
               </div>
               <div class="timeline-list" id="timelineList"></div>
             </div>
           </div>
 
-          <!-- DevSecOps Policy Scan -->
+          <!-- devsecops policy scan -->
           <div class="panel" id="sec-audit">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">STATIC SECURITY &amp; RELIABILITY</span>
-                <h2 class="panel-title">DevSecOps Policy Scan</h2>
-                <p class="panel-sub" id="auditSummary">Read-only policy scan across secrets, Dockerfiles, Compose, Kubernetes, GitHub Actions &amp; Terraform.</p>
+                <span class="eyebrow-tag">static security &amp; reliability</span>
+                <h2 class="panel-title">devsecops policy scan</h2>
+                <p class="panel-sub" id="auditSummary">read-only policy scan across secrets, dockerfiles, compose, kubernetes, github actions &amp; terraform.</p>
               </div>
               <div class="row-actions">
-                <button class="btn" id="downloadAuditMdBtn" type="button" disabled>Export Markdown Report</button>
-                <button class="btn primary" id="runAuditBtn" type="button">Run Policy Scan</button>
+                <button class="btn" id="downloadAuditMdBtn" type="button" disabled>export markdown report</button>
+                <button class="btn primary" id="runAuditBtn" type="button">run check</button>
               </div>
             </div>
 
             <div class="audit-viz-grid">
-              <!-- Overall Ring -->
+              <!-- overall ring -->
               <div class="audit-score-card">
                 <div class="ring-wrap">
                   <svg class="ring-svg" viewBox="0 0 120 120">
@@ -470,72 +498,72 @@
                   </svg>
                   <div class="ring-text">
                     <strong id="auditScoreVal">--</strong>
-                    <span>Policy Score</span>
+                    <span>policy score</span>
                   </div>
                 </div>
                 <div class="audit-counts" id="auditCountsRow">
-                  <span class="sev-badge sev-HIGH">HIGH: 0</span>
-                  <span class="sev-badge sev-MEDIUM">MED: 0</span>
-                  <span class="sev-badge sev-LOW">LOW: 0</span>
+                  <span class="sev-badge sev-HIGH">high: 0</span>
+                  <span class="sev-badge sev-MEDIUM">med: 0</span>
+                  <span class="sev-badge sev-LOW">low: 0</span>
                 </div>
-                <div class="muted tabular" id="auditMetaText" style="font-size:0.75rem; text-align:center;">No scan loaded</div>
+                <div class="muted tabular" id="auditMetaText" style="font-size:0.75rem; text-align:center;">no scan loaded</div>
               </div>
 
-              <!-- 4-Axis SVG Radar Chart -->
+              <!-- 4-axis svg radar chart -->
               <div class="viz-card">
-                <div class="meta-label">4-Axis Domain Radar</div>
-                <svg class="radar-svg" id="auditRadarSvg" viewBox="0 0 240 200" role="img" aria-label="DevSecOps Category Radar Chart"></svg>
+                <div class="meta-label">4-axis domain radar</div>
+                <svg class="radar-svg" id="auditRadarSvg" viewBox="0 0 240 200" role="img" aria-label="devsecops category radar chart"></svg>
               </div>
 
-              <!-- Severity Donut Chart -->
+              <!-- severity donut chart -->
               <div class="viz-card">
-                <div class="meta-label">Findings Severity Split</div>
+                <div class="meta-label">findings severity split</div>
                 <div id="auditSeverityDonut"></div>
-                <div class="meta-label" style="margin-top:8px;">Historical Score Trend</div>
+                <div class="meta-label" style="margin-top:8px;">historical score trend</div>
                 <svg id="auditTrendSparkline" viewBox="0 0 210 52" style="width:100%;height:52px;display:block;"></svg>
               </div>
 
-              <!-- Category Progress Bars -->
+              <!-- category progress bars -->
               <div class="viz-card">
-                <div class="meta-label">Sub-Score Breakdown</div>
+                <div class="meta-label">sub-score breakdown</div>
                 <div class="cat-bars" id="auditCategoryBars"></div>
               </div>
             </div>
 
             <div class="findings-toolbar">
               <div class="filter-pills" id="severityFilters">
-                <button class="filter-pill active" data-sev="ALL" type="button">All</button>
-                <button class="filter-pill" data-sev="HIGH" type="button">HIGH</button>
-                <button class="filter-pill" data-sev="MEDIUM" type="button">MEDIUM</button>
-                <button class="filter-pill" data-sev="LOW" type="button">LOW</button>
+                <button class="filter-pill active" data-sev="ALL" type="button">all</button>
+                <button class="filter-pill" data-sev="HIGH" type="button">high</button>
+                <button class="filter-pill" data-sev="MEDIUM" type="button">medium</button>
+                <button class="filter-pill" data-sev="LOW" type="button">low</button>
               </div>
-              <input class="input input-sm" id="findingSearchInput" type="text" placeholder="Filter by rule or file path..." />
+              <input class="input input-sm" id="findingSearchInput" type="text" placeholder="filter by rule or file path..." />
             </div>
 
             <div class="table-wrap" id="auditTableWrap">
-              <p class="muted">Click "Run Policy Scan" or select a persisted run from Policy Scan History below.</p>
+              <p class="muted">click "run check" or select a persisted run from policy scan history below.</p>
             </div>
 
             <div class="subpanel" style="margin-top:16px;">
               <div class="panel-head" style="margin-bottom:8px;">
-                <div class="subpanel-title" style="margin:0;">Persisted Policy Scan History (SQLite)</div>
-                <button class="btn btn-sm" id="refreshAuditHistoryBtn" type="button">Refresh History</button>
+                <div class="subpanel-title" style="margin:0;">persisted policy scan history (sqlite)</div>
+                <button class="btn btn-sm" id="refreshAuditHistoryBtn" type="button">refresh history</button>
               </div>
               <div class="table-wrap" id="auditHistoryWrap"></div>
             </div>
           </div>
 
-          <!-- Incident RCA & Runbooks -->
+          <!-- incident rca & runbooks -->
           <div class="panel" id="sec-rca">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">FAILURE TRIAGE &amp; REMEDIATION</span>
-                <h2 class="panel-title">Incident RCA &amp; Runbooks</h2>
-                <p class="panel-sub">Deterministic offline Root Cause Analysis with plain-English explanations and copyable CLI runbooks.</p>
+                <span class="eyebrow-tag">failure triage &amp; remediation</span>
+                <h2 class="panel-title">incident rca &amp; runbooks</h2>
+                <p class="panel-sub">deterministic offline root cause analysis with plain-english explanations and copyable cli runbooks.</p>
               </div>
               <div class="row-actions">
-                <button class="btn btn-sm" id="copyRunbookBtn" type="button" disabled>Copy Runbook</button>
-                <button class="btn btn-sm" id="exportDiagMdBtn" type="button" disabled>Export Markdown</button>
+                <button class="btn btn-sm" id="copyRunbookBtn" type="button" disabled>copy runbook</button>
+                <button class="btn btn-sm" id="exportDiagMdBtn" type="button" disabled>export markdown</button>
               </div>
             </div>
 
@@ -548,9 +576,9 @@
               <button class="btn scenario-btn" data-scenario="LLMLatencySpike" type="button">LLMLatencySpike</button>
             </div>
 
-            <textarea class="textarea" id="customLogs" placeholder="Or paste Kubernetes, Docker, LocalStack, Azurite, or Python traceback logs here..."></textarea>
+            <textarea class="textarea" id="customLogs" placeholder="or paste kubernetes, docker, localstack, azurite, or python traceback logs here..."></textarea>
             <div class="form-row" style="margin-top:10px;">
-              <button class="btn primary" id="diagnoseCustomBtn" type="button">Diagnose Custom Logs</button>
+              <button class="btn primary" id="diagnoseCustomBtn" type="button">diagnose custom logs</button>
               <span class="muted" id="diagStatusHint"></span>
             </div>
 
@@ -564,11 +592,11 @@
               </div>
               <div class="rca-split">
                 <div class="subpanel">
-                  <div class="subpanel-title">Plain-English Root Cause Guide</div>
+                  <div class="subpanel-title">plain-english root cause guide</div>
                   <div id="panelBeginner"></div>
                 </div>
                 <div class="subpanel">
-                  <div class="subpanel-title">Engineer CLI Runbook</div>
+                  <div class="subpanel-title">engineer cli runbook</div>
                   <div id="panelEngineer"></div>
                 </div>
               </div>
@@ -576,24 +604,24 @@
 
             <div class="subpanel" style="margin-top:16px;">
               <div class="panel-head" style="margin-bottom:8px;">
-                <div class="subpanel-title" style="margin:0;">Persisted Diagnosis History</div>
-                <button class="btn btn-sm" id="refreshDiagHistoryBtn" type="button">Refresh</button>
+                <div class="subpanel-title" style="margin:0;">persisted diagnosis history</div>
+                <button class="btn btn-sm" id="refreshDiagHistoryBtn" type="button">refresh</button>
               </div>
               <div class="table-wrap" id="diagHistoryWrap"></div>
             </div>
           </div>
 
-          <!-- IAM & RBAC -->
+          <!-- iam & rbac -->
           <div class="panel" id="sec-iam">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">IDENTITY &amp; ACCESS MANAGEMENT</span>
-                <h2 class="panel-title">IAM &amp; RBAC</h2>
-                <p class="panel-sub">Manage local workbench users and inspect role-based access permissions across <code>cluster-admin</code>, <code>developer</code>, and <code>viewer</code>.</p>
+                <span class="eyebrow-tag">identity &amp; access management</span>
+                <h2 class="panel-title">iam &amp; rbac</h2>
+                <p class="panel-sub">manage local workbench users and inspect role-based access permissions across <code>cluster-admin</code>, <code>developer</code>, and <code>viewer</code>.</p>
               </div>
               <div class="row-actions">
-                <span class="pill" id="iamRoleStatusBadge">Role: ...</span>
-                <button class="btn btn-sm" id="refreshUsersBtn" type="button">Refresh Users</button>
+                <span class="pill" id="iamRoleStatusBadge">role: ...</span>
+                <button class="btn btn-sm" id="refreshUsersBtn" type="button">refresh users</button>
               </div>
             </div>
 
@@ -601,172 +629,172 @@
 
             <div class="iam-split">
               <div class="subpanel">
-                <div class="subpanel-title">Directory Users</div>
+                <div class="subpanel-title">directory users</div>
                 <div class="table-wrap" id="iamUsersWrap">
-                  <p class="muted">Sign in as <code>cluster-admin</code> to manage directory users.</p>
+                  <p class="muted">sign in as <code>cluster-admin</code> to manage directory users.</p>
                 </div>
               </div>
 
               <div class="subpanel">
-                <div class="subpanel-title">Provision User Account</div>
+                <div class="subpanel-title">provision user account</div>
                 <div id="iamCreateForm" style="display:flex;flex-direction:column;gap:10px;">
                   <label class="field-label">
-                    <span>Username</span>
+                    <span>username</span>
                     <input class="input" id="iamNewUser" type="text" placeholder="e.g. dev-alice" />
                   </label>
                   <label class="field-label">
-                    <span>Password (min 4 chars)</span>
-                    <input class="input" id="iamNewPass" type="password" placeholder="Strong local password" />
+                    <span>password (min 4 chars)</span>
+                    <input class="input" id="iamNewPass" type="password" placeholder="strong local password" />
                   </label>
                   <label class="field-label">
-                    <span>RBAC Role</span>
+                    <span>rbac role</span>
                     <select class="input" id="iamNewRole">
-                      <option value="developer">developer (Workloads, Scans, RCA, AI/MLOps)</option>
-                      <option value="viewer">viewer (Read-Only Observability &amp; Exports)</option>
-                      <option value="cluster-admin">cluster-admin (Full Control + IAM Admin)</option>
+                      <option value="developer">developer (workloads, scans, rca, ai/mlops)</option>
+                      <option value="viewer">viewer (read-only observability &amp; exports)</option>
+                      <option value="cluster-admin">cluster-admin (full control + iam admin)</option>
                     </select>
                   </label>
-                  <button class="btn primary" id="iamCreateUserBtn" type="button">Create IAM User</button>
+                  <button class="btn primary" id="iamCreateUserBtn" type="button">create iam user</button>
                 </div>
               </div>
             </div>
 
             <div class="subpanel" style="margin-top:14px;">
-              <div class="subpanel-title">RBAC Role Permissions Matrix</div>
+              <div class="subpanel-title">rbac role permissions matrix</div>
               <div class="table-wrap" id="iamPermissionsMatrix"></div>
             </div>
           </div>
 
-          <!-- Platform Integrations -->
+          <!-- platform integrations -->
           <div class="panel" id="sec-integrations">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">CROSS-SERVICE AUTO-WIRING</span>
-                <h2 class="panel-title">Platform Integrations</h2>
-                <p class="panel-sub">Inspect <code>.pocketshift/integrations.json</code> wiring links, TCP reachability, and masked <code>.pocketshift/wired.env</code> variables.</p>
+                <span class="eyebrow-tag">cross-service auto-wiring</span>
+                <h2 class="panel-title">platform integrations</h2>
+                <p class="panel-sub">inspect <code>.pocketshift/integrations.json</code> wiring links, tcp reachability, and masked <code>.pocketshift/wired.env</code> variables.</p>
               </div>
               <div class="row-actions">
-                <span class="pill" id="integrationsMetaBadge">Loading...</span>
-                <button class="btn btn-sm" id="refreshIntegrationsBtn" type="button">Refresh Wiring</button>
+                <span class="pill" id="integrationsMetaBadge">loading...</span>
+                <button class="btn btn-sm" id="refreshIntegrationsBtn" type="button">refresh wiring</button>
               </div>
             </div>
 
             <div class="integrations-split">
               <div class="subpanel">
-                <div class="subpanel-title">Wired Service Endpoints</div>
+                <div class="subpanel-title">wired service endpoints</div>
                 <div class="table-wrap" id="integrationsServicesWrap"></div>
               </div>
               <div class="subpanel">
-                <div class="subpanel-title">Cross-Service Links</div>
+                <div class="subpanel-title">cross-service links</div>
                 <div class="table-wrap" id="integrationsLinksWrap"></div>
               </div>
             </div>
 
             <div class="subpanel" style="margin-top:14px;">
-              <div class="subpanel-title">Masked Environment Variables (<code>.pocketshift/wired.env</code>)</div>
+              <div class="subpanel-title">masked environment variables (<code>.pocketshift/wired.env</code>)</div>
               <div class="table-wrap" id="integrationsEnvWrap"></div>
             </div>
           </div>
         </section>
 
         <!-- ================================================================
-             PERSPECTIVE 3: AI & MLOPS
+             perspective 3: ai & mlops
              ================================================================ -->
         <section id="view-ai" class="perspective-view">
-          <!-- Local LLM & AI Assistant -->
+          <!-- local llm & ai assistant -->
           <div class="panel" id="sec-ai-hub">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">OFFLINE-FIRST INTELLIGENCE</span>
-                <h2 class="panel-title">Local LLM &amp; AI Assistant</h2>
-                <p class="panel-sub">Offline deterministic engineering KB paired with local Ollama CPU models and safe boolean-only BYOK flags.</p>
+                <span class="eyebrow-tag">offline-first intelligence</span>
+                <h2 class="panel-title">local llm &amp; ai assistant</h2>
+                <p class="panel-sub">offline deterministic engineering kb paired with local ollama cpu models and safe boolean-only byok flags.</p>
               </div>
-              <button class="btn btn-sm" id="refreshAiStatusBtn" type="button">Refresh AI Status</button>
+              <button class="btn btn-sm" id="refreshAiStatusBtn" type="button">refresh ai status</button>
             </div>
 
             <div class="ai-status-grid" id="aiStatusGrid"></div>
 
             <div class="subpanel" style="margin-top:14px;">
-              <div class="subpanel-title">Recommended Lightweight CPU Models (Ollama)</div>
+              <div class="subpanel-title">recommended lightweight cpu models (ollama)</div>
               <div class="cards-grid" id="ollamaModelsGrid"></div>
             </div>
 
-            <!-- Interactive Ops & Architecture AI Assistant -->
+            <!-- interactive ops & architecture ai assistant -->
             <div class="subpanel" style="margin-top:16px;">
               <div class="panel-head" style="margin-bottom:10px;">
-                <div class="subpanel-title" style="margin:0;">Interactive Ops &amp; Architecture AI Assistant</div>
+                <div class="subpanel-title" style="margin:0;">interactive ops &amp; architecture ai assistant</div>
                 <div class="row-actions">
-                  <label class="muted" for="aiProviderSelect" style="font-size:0.8rem;">Provider:</label>
+                  <label class="muted" for="aiProviderSelect" style="font-size:0.8rem;">provider:</label>
                   <select class="input input-sm" id="aiProviderSelect">
-                    <option value="auto">auto (Ollama &rarr; BYOK &rarr; Offline)</option>
-                    <option value="ollama">ollama (Local LLM)</option>
-                    <option value="gemini">gemini (BYOK)</option>
-                    <option value="offline">offline (Deterministic KB)</option>
+                    <option value="auto">auto (ollama &rarr; byok &rarr; offline)</option>
+                    <option value="ollama">ollama (local llm)</option>
+                    <option value="gemini">gemini (byok)</option>
+                    <option value="offline">offline (deterministic kb)</option>
                   </select>
                 </div>
               </div>
 
               <div class="prompt-chips">
-                <button class="chip-btn" data-ai-prompt="How do I fix OOMKilled (Exit Code 137) in Kubernetes?" type="button">Fix K8s OOMKilled</button>
-                <button class="chip-btn" data-ai-prompt="How do I configure Terraform with LocalStack S3 and SQS locally?" type="button">Terraform + LocalStack</button>
-                <button class="chip-btn" data-ai-prompt="How should I harden a Dockerfile and GitHub Actions workflow for non-root security?" type="button">Docker Non-Root Hardening</button>
-                <button class="chip-btn" data-ai-prompt="How do Ollama and MLflow integrate with PocketShift MLOps tracking?" type="button">Ollama + MLflow Setup</button>
+                <button class="chip-btn" data-ai-prompt="how do i fix OOMKilled (exit code 137) in kubernetes?" type="button">fix k8s OOMKilled</button>
+                <button class="chip-btn" data-ai-prompt="how do i configure terraform with localstack s3 and sqs locally?" type="button">terraform + localstack</button>
+                <button class="chip-btn" data-ai-prompt="how should i harden a dockerfile and github actions workflow for non-root security?" type="button">docker non-root hardening</button>
+                <button class="chip-btn" data-ai-prompt="how do ollama and mlflow integrate with pocketshift mlops tracking?" type="button">ollama + mlflow setup</button>
               </div>
 
-              <textarea class="textarea" id="aiQuestionInput" placeholder="Ask any Kubernetes, Docker, Terraform, LocalStack, Azurite, or MLOps architecture question..."></textarea>
+              <textarea class="textarea" id="aiQuestionInput" placeholder="ask any kubernetes, docker, terraform, localstack, azurite, or mlops architecture question..."></textarea>
               <div class="form-row" style="margin-top:10px;">
-                <input class="input" id="aiContextInput" type="text" placeholder="Optional error log or YAML snippet context..." />
-                <button class="btn primary" id="aiAskBtn" type="button">Ask AI Assistant</button>
+                <input class="input" id="aiContextInput" type="text" placeholder="optional error log or yaml snippet context..." />
+                <button class="btn primary" id="aiAskBtn" type="button">ask ai assistant</button>
               </div>
 
               <div class="ai-answer-box hidden" id="aiAnswerBox"></div>
             </div>
           </div>
 
-          <!-- MLOps Tracking & Benchmarks -->
+          <!-- mlops tracking -->
           <div class="panel" id="sec-mlops">
             <div class="panel-head">
               <div>
-                <span class="eyebrow-tag">EVALUATION &amp; EXPERIMENT TRACKING</span>
-                <h2 class="panel-title">MLOps Tracking &amp; Benchmarks</h2>
-                <p class="panel-sub">SQLite-persisted prompt evaluations, quality vs. latency visualization, and auto-wired MLflow tracking.</p>
+                <span class="eyebrow-tag">evaluation &amp; experiment tracking</span>
+                <h2 class="panel-title">mlops tracking</h2>
+                <p class="panel-sub">sqlite-persisted prompt evaluations, quality vs. latency visualization, and auto-wired mlflow tracking.</p>
               </div>
               <div class="row-actions">
-                <button class="btn btn-sm" id="refreshMlopsBtn" type="button">Refresh Tracker</button>
-                <button class="btn primary" id="runBenchmarkBtn" type="button">Run Local Benchmark</button>
+                <button class="btn btn-sm" id="refreshMlopsBtn" type="button">refresh tracker</button>
+                <button class="btn primary" id="runBenchmarkBtn" type="button">run local benchmark</button>
               </div>
             </div>
 
             <div class="kpi-grid" id="mlopsKpis"></div>
 
-            <!-- Latency vs. Quality Visual Comparison Chart -->
+            <!-- latency vs. quality visual comparison chart -->
             <div class="subpanel" style="margin-top:14px;">
               <div class="subpanel-title">
-                <span>Run Quality Score vs. Latency Comparison</span>
-                <span class="muted" style="font-size:0.75rem;">Hover points to inspect run ID, model, score, and latency</span>
+                <span>run quality score vs. latency comparison</span>
+                <span class="muted" style="font-size:0.75rem;">hover points to inspect run id, model, score, and latency</span>
               </div>
               <div class="mlops-chart-wrap" id="mlopsChartWrap">
-                <p class="muted">Run a benchmark to visualize quality vs. latency across evaluation runs.</p>
+                <p class="muted">run a benchmark to visualize quality vs. latency across evaluation runs.</p>
               </div>
             </div>
 
             <div class="subpanel" style="margin-top:14px;">
-              <div class="subpanel-title">Run Custom Benchmark Evaluation</div>
+              <div class="subpanel-title">run custom benchmark evaluation</div>
               <div class="form-row">
-                <input class="input" id="benchExpName" type="text" value="pocketshift-devops-eval" placeholder="Experiment name" />
+                <input class="input" id="benchExpName" type="text" value="pocketshift-devops-eval" placeholder="experiment name" />
                 <select class="input" id="benchProvider" style="max-width:190px;">
                   <option value="auto">provider: auto</option>
                   <option value="offline">provider: offline</option>
                   <option value="ollama">provider: ollama</option>
                   <option value="gemini">provider: gemini</option>
                 </select>
-                <input class="input" id="benchPrompt" type="text" placeholder="Optional custom benchmark prompt..." />
+                <input class="input" id="benchPrompt" type="text" placeholder="optional custom benchmark prompt..." />
               </div>
               <div id="benchLatestPreview" class="result-box hidden"></div>
             </div>
 
             <div class="subpanel" style="margin-top:14px;">
-              <div class="subpanel-title">Persisted Evaluation Runs</div>
+              <div class="subpanel-title">persisted evaluation runs</div>
               <div class="table-wrap" id="mlopsRunsTableWrap"></div>
             </div>
           </div>
@@ -775,18 +803,18 @@
     </div>
   </div>
 
-  <!-- Ctrl+K Command Palette Modal -->
+  <!-- ctrl+k command palette modal -->
   <div class="modal-backdrop hidden" id="cmdModal" role="dialog" aria-modal="true" aria-labelledby="cmdInput">
     <div class="cmd-modal">
       <div class="cmd-head">
-        <input class="cmd-input" id="cmdInput" type="text" placeholder="Jump to perspective, execute scan, or copy CLI command..." autocomplete="off" />
+        <input class="cmd-input" id="cmdInput" type="text" placeholder="jump to perspective, execute scan, or copy cli command..." autocomplete="off" />
         <button class="icon-btn" id="closeCmdBtn" type="button">&times;</button>
       </div>
       <div class="cmd-list" id="cmdList"></div>
     </div>
   </div>
 
-  <!-- Toast Stack -->
+  <!-- toast stack -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
   <script src="/static/console.js"></script>

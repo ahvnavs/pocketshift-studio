@@ -1,46 +1,46 @@
-# PocketShift v2.0.0 — Start Here (2-Minute Quickstart)
+# pocketshift v2.0.0 — start here (2-minute quickstart)
 
-PocketShift is a lightweight, zero-cost, OpenShift-inspired Local Cloud, DevOps & AI Workbench.
+pocketshift is a lightweight, zero-cost, openshift-inspired local cloud, devops & ai workbench.
 
-## Prerequisites
-- Docker Engine / Docker Desktop (or Podman) with Compose (`docker compose`, `docker-compose`, `podman compose`)
-- ~1 GB free RAM for the core Control Plane & Observability stack (`control-plane`, `prometheus`, `grafana` — 256 MB cap each)
+## prerequisites
+- docker engine / docker desktop (or podman) with compose (`docker compose`, `docker-compose`, `podman compose`)
+- ~1 gb free ram for the core control plane & observability stack (`control-plane`, `prometheus`, `grafana` — 256 mb cap each)
 
-## Step 1: Verify Your Machine
+## step 1: verify your machine
 ```bash
 ./pocketshift doctor
 ```
-Checks Host OS (`linux` / `wsl2` / `macos`), container daemon, disk, RAM, `kubectl`, and free host ports.
+checks host os (`linux` / `wsl2` / `macos`), container daemon, disk, ram, `kubectl`, and free host ports.
 
-## Step 2: Initialize Stack, Versions & IAM Admin (Done Once)
+## step 2: initialize stack, versions & iam admin (done once)
 ```bash
-# Interactive wizard (prompts for cluster-admin credentials, Service Catalog components & pinned image tags)
+# interactive wizard (prompts for cluster-admin credentials, service catalog components & pinned image tags)
 ./pocketshift init
 
-# Or unattended defaults for CI/automation
+# or unattended defaults for ci/automation
 ./pocketshift init --defaults
 ```
-PocketShift writes your choices to `.pocketshift/stack.json`, pins image tags in `.pocketshift/runtime.env`, and generates `.pocketshift/wired.env` (mode `0600`) plus `.pocketshift/integrations.json`.
+pocketshift writes your choices to `.pocketshift/stack.json`, pins image tags in `.pocketshift/runtime.env`, and generates `.pocketshift/wired.env` (mode `0600`) plus `.pocketshift/integrations.json`.
 
-## Step 3: Boot Control Plane, Observability & Selected Workloads
+## step 3: boot control plane, observability & selected workloads
 ```bash
 ./pocketshift up
 ```
-PocketShift automatically:
-1. Runs `init` if `.pocketshift/stack.json` does not exist yet.
-2. Detects workspace state (`BLANK`, `EXISTING_PROJECT`, or `ACTIVE_ENV`) and picks free host ports (`8080`, `9090`, `3000`).
-3. Propagates local credentials and cross-service wiring across Control Plane, Grafana, PostgreSQL, LocalStack, Azurite, Ollama, and MLflow.
-4. Starts the Control Plane, Prometheus, Grafana, and any Service Catalog components enabled in `.pocketshift/stack.json` with zero edits to your source files (`/workspace:ro`).
-5. Seeds your `cluster-admin` account and writes a CLI service token to `.pocketshift/auth.token` (mode `0600`).
+pocketshift automatically:
+1. runs `init` if `.pocketshift/stack.json` does not exist yet.
+2. detects workspace state (`BLANK`, `EXISTING_PROJECT`, or `ACTIVE_ENV`) and picks free host ports (`8080`, `9090`, `3000`).
+3. propagates local credentials and cross-service wiring across control plane, grafana, postgresql, localstack, azurite, ollama, and mlflow.
+4. starts the control plane, prometheus, grafana, and any service catalog components enabled in `.pocketshift/stack.json` with zero edits to your source files (`/workspace:ro`).
+5. seeds your `cluster-admin` account and writes a cli service token to `.pocketshift/auth.token` (mode `0600`).
 
-## Step 4: Explore Web Console (`http://localhost:8080/console`) & RBAC
-Sign in using your initialized `cluster-admin` account (or create `developer` / `viewer` accounts via IAM & RBAC APIs):
-- **Developer Perspective:** Inspect the live topology graph, workspace readiness, Workload Scaffolder (`python-fastapi`, `node-express`, `go-service`, `ai-rag-api`), IaC & CI/CD Blueprints, Service Catalog, and Cloud Emulation (AWS / Azure) recipes.
-- **Admin / Ops Perspective:** Run the DevSecOps Policy Scan (4 category sub-scores + SQLite history + Markdown export), execute Incident RCA & Runbooks, and inspect Observability (Metrics & Logs).
-- **AI & MLOps Perspective:** Inspect Ollama local LLM runtime / optional BYOK flags, ask the offline-first AI assistant, and run MLOps Tracking & Benchmarks.
-- Press **`Ctrl+K`** (or `Cmd+K`) anywhere in the Console to open the Command Palette.
+## step 4: explore web console (`http://localhost:8080/console`) & rbac
+sign in using your initialized `cluster-admin` account (or create `developer` / `viewer` accounts via iam & rbac apis):
+- **developer perspective:** inspect the live topology graph, workspace readiness, workload scaffolder (`python-fastapi`, `node-express`, `go-service`, `ai-rag-api`), iac & ci/cd blueprints, service catalog, and cloud emulation (aws / azure) recipes.
+- **admin / ops perspective:** run the devsecops policy scan (4 category sub-scores + sqlite history + markdown export), execute incident rca & runbooks, and inspect observability (metrics & logs).
+- **ai & mlops perspective:** inspect ollama local llm runtime / optional byok flags, ask the offline-first ai assistant, and run mlops tracking.
+- press **`ctrl+k`** (or `cmd+k`) anywhere in the console to open the command palette.
 
-## Step 5: Essential CLI Commands
+## step 5: essential cli commands
 ```bash
 ./pocketshift init --defaults
 ./pocketshift new-app
@@ -54,15 +54,15 @@ Sign in using your initialized `cluster-admin` account (or create `developer` / 
 ./pocketshift status
 ```
 
-## Step 6: Manage On-Demand Service Catalog Components
+## step 6: manage on-demand service catalog components
 ```bash
 ./pocketshift catalog list
 ./pocketshift catalog install postgres
 ./pocketshift catalog remove postgres
 ```
 
-## Step 7: Clean Shutdown
+## step 7: clean shutdown
 ```bash
 ./pocketshift down
 ```
-Your named data volumes, `.pocketshift/stack.json`, and `.pocketshift/pocketshift.db` remain preserved for your next session.
+your named data volumes, `.pocketshift/stack.json`, and `.pocketshift/pocketshift.db` remain preserved for your next session.

@@ -153,8 +153,20 @@ for token in ["{{GUMROAD_PRO_URL}}", "{{GUMROAD_TEAM_URL}}", "{{GITHUB_COMMUNITY
 
 console_html = (root / "app" / "console.html").read_text(encoding="utf-8")
 assert "/static/console.css" in console_html and "/static/console.js" in console_html, "console.html must reference local /static assets"
+assert 'class="pocketshift-logo' in console_html, "console.html must embed inline pocketshift-logo svg"
+assert 'class="pocketshift-logo' in index_html, "site/index.html must embed inline pocketshift-logo svg"
 
-print("  [PASS] Policy checks OK (non-root, offline zero-CDN, zero-TODO, site link placeholders)")
+console_css = (root / "app" / "static" / "console.css").read_text(encoding="utf-8")
+site_css = (root / "site" / "styles.css").read_text(encoding="utf-8")
+for css_name, css_txt in (("console.css", console_css), ("styles.css", site_css)):
+    for hex_tok in ("#070a10", "#0e131d", "#131a28"):
+        assert hex_tok in css_txt.lower(), f"Missing obsidian palette token {hex_tok} in {css_name}"
+    assert "text-transform: uppercase" not in css_txt.lower(), f"Uppercase text-transform found in {css_name}"
+
+main_py = (root / "app" / "main.py").read_text(encoding="utf-8")
+assert '@app.get("/favicon.ico"' in main_py and 'media_type="image/svg+xml"' in main_py, "app/main.py must serve SVG /favicon.ico"
+
+print("  [PASS] Policy checks OK (non-root, offline zero-CDN, zero-TODO, branding SVG, obsidian theme)")
 PY
 
 if command -v node >/dev/null 2>&1; then
@@ -175,11 +187,15 @@ stack_path = root / ".pocketshift" / "stack.json"
 wired_path = root / ".pocketshift" / "wired.env"
 runtime_path = root / ".pocketshift" / "runtime.env"
 integrations_path = root / ".pocketshift" / "integrations.json"
+logo_path = root / ".pocketshift" / "branding" / "logo.svg"
 
 assert stack_path.exists(), "Missing .pocketshift/stack.json after ./pocketshift init --defaults"
 assert wired_path.exists(), "Missing .pocketshift/wired.env after ./pocketshift init --defaults"
 assert runtime_path.exists(), "Missing .pocketshift/runtime.env after ./pocketshift init --defaults"
 assert integrations_path.exists(), "Missing .pocketshift/integrations.json after ./pocketshift init --defaults"
+assert logo_path.exists(), "Missing .pocketshift/branding/logo.svg after ./pocketshift init --defaults"
+logo_txt = logo_path.read_text(encoding="utf-8")
+assert 'viewBox="0 0 512 512"' in logo_txt and "#F472B6" in logo_txt and "#FB923C" in logo_txt, "Invalid branding logo.svg"
 
 wired_mode = stat.S_IMODE(wired_path.stat().st_mode)
 assert wired_mode == 0o600, f"Expected wired.env chmod 600, got {oct(wired_mode)}"
@@ -413,6 +429,8 @@ for artifact in \
   "dist/community/app/static/console.css" \
   "dist/community/app/static/console.js" \
   "dist/pocketshift-pro-v2.0.0.zip" \
+  "dist/branding/logo.svg" \
+  "dist/site/logo.svg" \
   "dist/site/index.html" \
   "dist/charts/pocketshift/Chart.yaml"; do
   if [ ! -e "$artifact" ]; then
@@ -487,6 +505,7 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   # Public routes remain accessible
   for endpoint in \
     "/" \
+    "/favicon.ico" \
     "/healthz" \
     "/console" \
     "/static/console.css" \

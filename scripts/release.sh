@@ -119,7 +119,23 @@ rm -rf "$DIST_DIR/.pro-staging"
 mkdir -p "$DIST_DIR/site"
 cp -R "$ROOT_DIR/site/"* "$DIST_DIR/site/"
 
-# 4. Build dist/charts/pocketshift/
+# 4. Copy branding logo to dist/branding/ and dist/site/
+mkdir -p "$DIST_DIR/branding"
+if [ -f "$ROOT_DIR/.pocketshift/branding/logo.svg" ]; then
+  cp "$ROOT_DIR/.pocketshift/branding/logo.svg" "$DIST_DIR/branding/logo.svg"
+  cp "$ROOT_DIR/.pocketshift/branding/logo.svg" "$DIST_DIR/site/logo.svg"
+else
+  python3 - "$ROOT_DIR/app" "$DIST_DIR/branding/logo.svg" "$DIST_DIR/site/logo.svg" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import main
+for out in sys.argv[2:]:
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(main.BRAND_LOGO_SVG + "\n")
+PY
+fi
+
+# 5. Build dist/charts/pocketshift/
 mkdir -p "$DIST_DIR/charts/pocketshift"
 cp -R "$ROOT_DIR/charts/pocketshift/"* "$DIST_DIR/charts/pocketshift/"
 
@@ -127,4 +143,5 @@ echo "[release] Created artifacts:"
 echo "  - $COMMUNITY_DIR"
 echo "  - $PRO_ZIP"
 echo "  - $DIST_DIR/site"
+echo "  - $DIST_DIR/branding/logo.svg"
 echo "  - $DIST_DIR/charts/pocketshift"

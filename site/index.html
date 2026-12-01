@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PocketShift v2.0 — Local Cloud, DevOps &amp; AI Workbench</title>
+  <title>pocketshift v2.0 — local cloud, devops &amp; ai workbench</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%23070A10' d='M0 0h512v512H0z'/%3E%3Ccircle cx='256' cy='256' r='216' fill='none' stroke='%23F472B6' stroke-width='14'/%3E%3Cg transform='translate(256,256)'%3E%3Ccircle cx='0' cy='-68' r='132' fill='none' stroke='%23FB923C' stroke-width='8' opacity='0.75'/%3E%3Cg transform='rotate(60)'%3E%3Ccircle cx='0' cy='-68' r='132' fill='none' stroke='%23F472B6' stroke-width='8' opacity='0.75'/%3E%3C/g%3E%3Cg transform='rotate(120)'%3E%3Ccircle cx='0' cy='-68' r='132' fill='none' stroke='%23FB923C' stroke-width='8' opacity='0.75'/%3E%3C/g%3E%3Cg transform='rotate(180)'%3E%3Ccircle cx='0' cy='-68' r='132' fill='none' stroke='%23F472B6' stroke-width='8' opacity='0.75'/%3E%3C/g%3E%3Cg transform='rotate(240)'%3E%3Ccircle cx='0' cy='-68' r='132' fill='none' stroke='%23FB923C' stroke-width='8' opacity='0.75'/%3E%3C/g%3E%3Cg transform='rotate(300)'%3E%3Ccircle cx='0' cy='-68' r='132' fill='none' stroke='%23F472B6' stroke-width='8' opacity='0.75'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -11,276 +12,309 @@
     <div class="container nav-inner">
       <a class="brand" href="index.html">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"></polygon>
-            <circle cx="12" cy="12" r="3"></circle>
+          <svg viewBox="0 0 512 512" class="pocketshift-logo">
+            <circle cx="256" cy="256" r="216" fill="none" stroke="#F472B6" stroke-width="14"/>
+            <g transform="translate(256,256)">
+              <circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/>
+              <g transform="rotate(60)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(120)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(180)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(240)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+              <g transform="rotate(300)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+            </g>
           </svg>
         </span>
-        <span>PocketShift</span>
+        <span>pocketshift</span>
         <span class="version-pill">v2.0.0</span>
       </a>
       <div class="nav-links">
-        <a href="#states">3-State Engine</a>
-        <a href="#preview">Control Plane</a>
-        <a href="#features">Capabilities</a>
-        <a href="#pricing">Pricing</a>
-        <a href="#faq">FAQ</a>
-        <a href="docs.html">Docs</a>
-        <a href="{{GITHUB_COMMUNITY_URL}}">GitHub</a>
+        <a href="#states">3-state engine</a>
+        <a href="#preview">control plane</a>
+        <a href="#features">capabilities</a>
+        <a href="#pricing">pricing</a>
+        <a href="#faq">faq</a>
+        <a href="docs.html">docs</a>
+        <a href="{{GITHUB_COMMUNITY_URL}}">github</a>
       </div>
     </div>
   </nav>
 
   <header class="hero container">
     <div class="eyebrow-row">
-      <span class="eyebrow">PocketShift v2.0 &bull; OpenShift-Inspired Local Workbench</span>
-      <span class="eyebrow proof">256 MB Base Cap / Core Container &bull; Verified via docker stats</span>
+      <span class="eyebrow">pocketshift v2.0 &bull; openshift-inspired local workbench</span>
+      <span class="eyebrow proof">256 mb base cap / core container &bull; verified via docker stats</span>
     </div>
-    <h1>Local Cloud, DevSecOps &amp; AI Workbench With Auto-Wiring and Global RBAC</h1>
+    <h1>local cloud, devsecops &amp; ai workbench with auto-wiring and global rbac</h1>
     <p class="lead">
-      Run <code>./pocketshift init</code> to pin versions, provision <code>cluster-admin</code> IAM credentials, and auto-wire
-      PostgreSQL, Redis, LocalStack AWS, Azurite Azure, Ollama AI, and MLflow over an isolated Docker network&mdash;with zero
+      run <code>./pocketshift init</code> to pin versions, provision <code>cluster-admin</code> iam credentials, and auto-wire
+      postgresql, redis, localstack aws, azurite azure, ollama ai, and mlflow over an isolated docker network&mdash;with zero
       cloud spend and zero edits to your repository.
     </p>
     <div class="cta-row">
-      <a class="btn primary" href="{{GUMROAD_PRO_URL}}">Get PocketShift Pro &mdash; $24</a>
-      <a class="btn" href="{{GITHUB_COMMUNITY_URL}}">Try Free Community Edition</a>
-      <a class="btn" href="{{DOCKERHUB_URL}}">Docker Hub Images</a>
+      <a class="btn primary" href="{{GUMROAD_PRO_URL}}">get pocketshift pro &mdash; $24</a>
+      <a class="btn" href="{{GITHUB_COMMUNITY_URL}}">try free community edition</a>
+      <a class="btn" href="{{DOCKERHUB_URL}}">docker hub images</a>
     </div>
 
     <div class="proof-grid">
       <div class="terminal-box">
         <div>$ ./pocketshift init &amp;&amp; ./pocketshift up</div>
-        <div class="ok">[OK] Wired .pocketshift/wired.env (0600) &amp; integrations.json</div>
-        <div class="ok">[OK] State: EXISTING_PROJECT (/workspace:ro) | RBAC: Enabled</div>
-        <div class="ok">[OK] Console : http://localhost:8080/console (Global IAM Gate)</div>
+        <div class="ok">[ok] wired .pocketshift/wired.env (0600) &amp; integrations.json</div>
+        <div class="ok">[ok] state: EXISTING_PROJECT (/workspace:ro) | rbac: enabled</div>
+        <div class="ok">[ok] console : http://localhost:8080/console (global iam gate)</div>
         <div class="dim">$ ./pocketshift scaffold python-fastapi demo-api &amp;&amp; ./pocketshift audit</div>
       </div>
       <div class="terminal-box">
         <div class="dim">$ docker stats --no-stream (core control plane)</div>
-        <div>NAME                        MEM USAGE / LIMIT</div>
+        <div>name                        mem usage / limit</div>
         <div class="ok">pocketshift-control-plane   ~48MiB / 256MiB</div>
         <div class="ok">pocketshift-prometheus      ~52MiB / 256MiB</div>
         <div class="ok">pocketshift-grafana         ~84MiB / 256MiB</div>
-        <div class="dim">Catalog profiles (7)        0MiB until installed</div>
+        <div class="dim">catalog profiles (7)        0MiB until installed</div>
       </div>
     </div>
   </header>
 
   <section id="states" class="container">
-    <h2>Non-Destructive 3-State Engine &mdash; Zero Risk to Your Code</h2>
+    <h2>non-destructive 3-state engine &mdash; zero risk to your code</h2>
     <p class="section-sub">
-      Your working directory is mounted strictly read-only (<code>/workspace:ro</code>). All scaffolds, IaC blueprints,
-      SQLite v3 history, IAM sessions, and wired secrets live cleanly inside <code>.pocketshift/</code>.
+      your working directory is mounted strictly read-only (<code>/workspace:ro</code>). all scaffolds, iac blueprints,
+      sqlite v3 history, iam sessions, and wired secrets live cleanly inside <code>.pocketshift/</code>.
     </p>
     <div class="grid-3">
       <div class="card">
         <span class="tag">BLANK</span>
-        <h3>Instant Production Scaffold</h3>
-        <p>Start in an empty directory. Run <code>./pocketshift new-app</code> or provision 4 non-root workloads (FastAPI, Express, Go, AI/RAG) into <code>.pocketshift/apps/</code> with auto-injected <code>.env.pocketshift</code>.</p>
+        <h3>instant production scaffold</h3>
+        <p>start in an empty directory. run <code>./pocketshift new-app</code> or provision 4 non-root workloads (fastapi, express, go, ai/rag) into <code>.pocketshift/apps/</code> with auto-injected <code>.env.pocketshift</code>.</p>
       </div>
       <div class="card">
         <span class="tag emerald">EXISTING_PROJECT</span>
-        <h3>Read-Only Sidecar Intelligence</h3>
-        <p>Detects languages, frameworks, composition ratios, Dockerfiles, K8s manifests, and Terraform read-only&mdash;computing readiness and DevSecOps radar scores without touching source files.</p>
+        <h3>read-only sidecar intelligence</h3>
+        <p>detects languages, frameworks, composition ratios, dockerfiles, k8s manifests, and terraform read-only&mdash;computing readiness and devsecops radar scores without touching source files.</p>
       </div>
       <div class="card">
         <span class="tag violet">ACTIVE_ENV</span>
-        <h3>Auto-Port Fallback &amp; Live Triage</h3>
-        <p>Detects running containers and reachable <code>kubectl</code> contexts, picks free host ports automatically when 8080/9090/3000 are occupied, and streams live telemetry.</p>
+        <h3>auto-port fallback &amp; live triage</h3>
+        <p>detects running containers and reachable <code>kubectl</code> contexts, picks free host ports automatically when 8080/9090/3000 are occupied, and streams live telemetry.</p>
       </div>
     </div>
   </section>
 
   <section id="preview" class="container">
-    <h2>Universal Dark Control Plane Preview</h2>
+    <h2>universal dark control plane preview</h2>
     <p class="section-sub">
-      100% offline with zero external CDNs. Protected by global IAM authentication across Developer, Admin / Ops, and AI &amp; MLOps perspectives&mdash;with <code>Ctrl+K</code> command navigation.
+      100% offline with zero external cdns. protected by global iam authentication across developer, admin / ops, and ai &amp; mlops perspectives&mdash;with <code>ctrl+k</code> command navigation.
     </p>
     <div class="console-preview">
       <div class="console-bar">
-        <div>
+        <div class="console-bar-title">
           <span class="mock-dots"><i></i><i></i><i></i></span>
-          <strong>PocketShift Control Plane v2.0 &bull; Global IAM &amp; RBAC</strong>
+          <span class="mock-logo" aria-hidden="true">
+            <svg viewBox="0 0 512 512" class="pocketshift-logo">
+              <circle cx="256" cy="256" r="216" fill="none" stroke="#F472B6" stroke-width="14"/>
+              <g transform="translate(256,256)">
+                <circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/>
+                <g transform="rotate(60)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+                <g transform="rotate(120)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+                <g transform="rotate(180)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+                <g transform="rotate(240)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+                <g transform="rotate(300)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+              </g>
+            </svg>
+          </span>
+          <strong>pocketshift control plane v2.0 &bull; global iam &amp; rbac</strong>
         </div>
-        <div class="mock-tabs" role="tablist" aria-label="Console Preview Perspectives">
-          <button class="mock-tab active" data-mock-tab="dev" type="button">Developer Topology</button>
-          <button class="mock-tab" data-mock-tab="ops" type="button">Observability &amp; Policy</button>
-          <button class="mock-tab" data-mock-tab="ai" type="button">AI &amp; MLOps</button>
+        <div class="mock-tabs" role="tablist" aria-label="console preview perspectives">
+          <button class="mock-tab active" data-mock-tab="dev" type="button">developer topology</button>
+          <button class="mock-tab" data-mock-tab="ops" type="button">observability &amp; policy</button>
+          <button class="mock-tab" data-mock-tab="ai" type="button">ai &amp; mlops</button>
         </div>
       </div>
 
       <div class="mock-pane active" id="mock-dev">
         <div class="mini-tile">
-          <strong>Layered SVG Architecture Topology</strong>
-          <p class="muted">Geometric nodes for Control Plane, Observability, SQLite, Workloads, and Catalog services with pinned image tags and animated auto-wiring links.</p>
+          <strong>layered svg architecture topology</strong>
+          <p class="muted">geometric nodes for control plane, observability, sqlite, workloads, and catalog services with pinned image tags and animated auto-wiring links.</p>
         </div>
         <div class="mini-tile">
-          <strong>Workloads &amp; IaC Blueprints</strong>
-          <p class="muted">Scaffold <code>python-fastapi</code>, <code>node-express</code>, <code>go-service</code>, or <code>ai-rag-api</code> plus hardened Dockerfile, K8s YAML, Terraform &amp; GitHub Actions.</p>
+          <strong>workloads &amp; iac blueprints</strong>
+          <p class="muted">scaffold <code>python-fastapi</code>, <code>node-express</code>, <code>go-service</code>, or <code>ai-rag-api</code> plus hardened dockerfile, k8s yaml, terraform &amp; github actions.</p>
         </div>
         <div class="mini-tile">
-          <strong>Service Catalog &amp; Cloud Emulation</strong>
-          <p class="muted">7 on-demand Docker Compose profiles at 0 MB idle RAM plus ready-to-copy LocalStack AWS, Azurite Azure, PostgreSQL, and Redis recipes.</p>
+          <strong>service catalog &amp; cloud emulation</strong>
+          <p class="muted">7 on-demand docker compose profiles at 0 mb idle ram plus ready-to-copy localstack aws, azurite azure, postgresql, and redis recipes.</p>
         </div>
       </div>
 
       <div class="mock-pane" id="mock-ops">
         <div class="mini-tile">
-          <strong>Prometheus Charts &amp; Log Explorer</strong>
-          <p class="muted">Live SVG area/line charts (<code>15m</code>/<code>1h</code>/<code>6h</code>) with hover crosshairs alongside a filterable structured JSON log terminal and SSE feed.</p>
+          <strong>prometheus charts &amp; log explorer</strong>
+          <p class="muted">live svg area/line charts (<code>15m</code>/<code>1h</code>/<code>6h</code>) with hover crosshairs alongside a filterable structured json log terminal and sse feed.</p>
           <div class="mini-bar"><span style="width:94%;"></span></div>
         </div>
         <div class="mini-tile">
-          <strong>DevSecOps 4-Axis Radar &amp; Donut</strong>
-          <p class="muted">Visualize <code>Security</code>, <code>Containers</code>, <code>Reliability</code>, and <code>Cloud IaC</code> sub-scores, severity distribution, SQLite history, and Markdown exports.</p>
+          <strong>devsecops 4-axis radar &amp; donut</strong>
+          <p class="muted">visualize <code>security</code>, <code>containers</code>, <code>reliability</code>, and <code>cloud iac</code> sub-scores, severity distribution, sqlite history, and markdown exports.</p>
         </div>
         <div class="mini-tile">
-          <strong>Global IAM &amp; RBAC Matrix</strong>
-          <p class="muted">Authenticate once for <code>cluster-admin</code>, <code>developer</code>, or read-only <code>viewer</code> roles, provision accounts, and audit platform integrations.</p>
+          <strong>global iam &amp; rbac matrix</strong>
+          <p class="muted">authenticate once for <code>cluster-admin</code>, <code>developer</code>, or read-only <code>viewer</code> roles, provision accounts, and audit platform integrations.</p>
         </div>
       </div>
 
       <div class="mock-pane" id="mock-ai">
         <div class="mini-tile">
-          <strong>Local LLM &amp; Offline AI Assistant</strong>
-          <p class="muted">Deterministic engineering KB works air-gapped, with automatic Ollama CPU runtime (<code>llama3.2:1b</code>, <code>qwen2.5:1.5b</code>) and boolean-only BYOK flags.</p>
+          <strong>local llm &amp; offline ai assistant</strong>
+          <p class="muted">deterministic engineering kb works air-gapped, with automatic ollama cpu runtime (<code>llama3.2:1b</code>, <code>qwen2.5:1.5b</code>) and boolean-only byok flags.</p>
         </div>
         <div class="mini-tile">
-          <strong>MLOps Latency vs. Quality Chart</strong>
-          <p class="muted">Interactive SVG scatter &amp; comparison bars tracking run quality (0-100) vs. latency (ms) in SQLite and auto-wired MLflow.</p>
+          <strong>mlops latency vs. quality chart</strong>
+          <p class="muted">interactive svg scatter &amp; comparison bars tracking run quality (0-100) vs. latency (ms) in sqlite and auto-wired mlflow.</p>
         </div>
         <div class="mini-tile">
-          <strong>Incident RCA &amp; Runbooks</strong>
-          <p class="muted">Paste logs or simulate 6 Kubernetes/cloud failure modes to generate plain-English root cause guides and copyable CLI runbooks.</p>
+          <strong>incident rca &amp; runbooks</strong>
+          <p class="muted">paste logs or simulate 6 kubernetes/cloud failure modes to generate plain-english root cause guides and copyable cli runbooks.</p>
         </div>
       </div>
     </div>
   </section>
 
   <section id="features" class="container">
-    <h2>Complete v2.0 Engineering Capabilities</h2>
-    <p class="section-sub">Built for solo engineers, platform teams, and agencies shipping local POCs without cloud waste.</p>
+    <h2>complete v2.0 engineering capabilities</h2>
+    <p class="section-sub">built for solo engineers, platform teams, and agencies shipping local pocs without cloud waste.</p>
     <div class="grid-3">
       <div class="card">
-        <span class="tag">INSTALLER &amp; WIRING</span>
-        <h3>Interactive Stack &amp; Version Picker</h3>
-        <p><code>./pocketshift init</code> pins image tags for PostgreSQL, Redis, LocalStack, Azurite, Ollama, and MLflow, and auto-wires <code>DATABASE_URL</code>, S3, and tracking URIs.</p>
+        <span class="tag">installer &amp; wiring</span>
+        <h3>interactive stack &amp; version picker</h3>
+        <p><code>./pocketshift init</code> pins image tags for postgresql, redis, localstack, azurite, ollama, and mlflow, and auto-wires <code>DATABASE_URL</code>, s3, and tracking uris.</p>
       </div>
       <div class="card">
-        <span class="tag">IAM &amp; RBAC</span>
-        <h3>Global Role-Based Access Control</h3>
-        <p>Stdlib PBKDF2-SHA256 hashing and SQLite-backed sessions protect every <code>/api/*</code> route across <code>cluster-admin</code>, <code>developer</code>, and <code>viewer</code> roles.</p>
+        <span class="tag">iam &amp; rbac</span>
+        <h3>global role-based access control</h3>
+        <p>stdlib pbkdf2-sha256 hashing and sqlite-backed sessions protect every <code>/api/*</code> route across <code>cluster-admin</code>, <code>developer</code>, and <code>viewer</code> roles.</p>
       </div>
       <div class="card">
-        <span class="tag emerald">OBSERVABILITY</span>
-        <h3>Prometheus Charts &amp; Log Explorer</h3>
-        <p>Real-time SVG time-series metrics (<code>15m|1h|6h</code>), secret-redacted ring-buffer structured logs, SSE stream, and Platform Integrations view.</p>
+        <span class="tag emerald">observability</span>
+        <h3>prometheus charts &amp; log explorer</h3>
+        <p>real-time svg time-series metrics (<code>15m|1h|6h</code>), secret-redacted ring-buffer structured logs, sse stream, and platform integrations view.</p>
       </div>
       <div class="card">
-        <span class="tag">DEVSECOPS</span>
-        <h3>Policy Scan Radar &amp; Exports</h3>
-        <p>4-axis domain radar, severity donut, and trend history scanning secrets, non-root containers, probes, CI permissions, and Terraform CIDRs.</p>
+        <span class="tag">devsecops</span>
+        <h3>policy scan radar &amp; exports</h3>
+        <p>4-axis domain radar, severity donut, and trend history scanning secrets, non-root containers, probes, ci permissions, and terraform cidrs.</p>
       </div>
       <div class="card">
-        <span class="tag violet">AI &amp; MLOPS</span>
-        <h3>Ollama Hub &amp; Benchmark Tracker</h3>
-        <p>Offline engineering assistant, CPU-ready Ollama pull commands, safe boolean BYOK indicators, and Latency vs. Quality MLOps benchmarks.</p>
+        <span class="tag violet">ai &amp; mlops</span>
+        <h3>ollama hub &amp; benchmark tracker</h3>
+        <p>offline engineering assistant, cpu-ready ollama pull commands, safe boolean byok indicators, and latency vs. quality mlops benchmarks.</p>
       </div>
       <div class="card">
-        <span class="tag">ZERO IDLE RAM</span>
-        <h3>Cross-Platform &amp; Helm 3 Ready</h3>
-        <p>Runs non-root (<code>USER 1000:1000</code>) on Linux, WSL2, macOS, Docker or Podman Compose, plus a Marketplace-ready Helm 3 chart.</p>
+        <span class="tag">zero idle ram</span>
+        <h3>cross-platform &amp; helm 3 ready</h3>
+        <p>runs non-root (<code>USER 1000:1000</code>) on linux, wsl2, macos, docker or podman compose, plus a marketplace-ready helm 3 chart.</p>
       </div>
     </div>
   </section>
 
   <section id="pricing" class="container">
-    <h2>Simple One-Time Pricing</h2>
-    <p class="section-sub">No subscriptions, no telemetry, no per-seat SaaS tax. Start free or own Pro forever.</p>
+    <h2>simple one-time pricing</h2>
+    <p class="section-sub">no subscriptions, no telemetry, no per-seat saas tax. start free or own pro forever.</p>
     <div class="grid-3">
       <div class="card pricing-card">
         <div>
-          <span class="tag emerald">MIT OPEN SOURCE</span>
-          <h3>Community</h3>
+          <span class="tag emerald">mit open source</span>
+          <h3>community</h3>
           <div class="price">$0 <span>forever</span></div>
           <ul class="check">
-            <li>Core Control Plane, Prometheus &amp; Grafana</li>
-            <li>Global IAM &amp; RBAC (<code>cluster-admin</code>, <code>developer</code>, <code>viewer</code>)</li>
-            <li>Observability Metrics Charts &amp; Structured Log Explorer</li>
-            <li>3-State Read-Only Engine &amp; 4 Starter Workloads</li>
-            <li>DevSecOps Policy Radar, SQLite History &amp; Exports</li>
-            <li>PostgreSQL 16 &amp; Redis 7 Auto-Wired Profiles</li>
+            <li>core control plane, prometheus &amp; grafana</li>
+            <li>global iam &amp; rbac (<code>cluster-admin</code>, <code>developer</code>, <code>viewer</code>)</li>
+            <li>observability metrics charts &amp; structured log explorer</li>
+            <li>3-state read-only engine &amp; 4 starter workloads</li>
+            <li>devsecops policy radar, sqlite history &amp; exports</li>
+            <li>postgresql 16 &amp; redis 7 auto-wired profiles</li>
           </ul>
         </div>
         <div class="pricing-actions">
-          <a class="btn" href="{{GITHUB_COMMUNITY_URL}}">Get Community on GitHub</a>
-          <a class="btn sm" href="{{DOCKERHUB_URL}}">Pull from Docker Hub</a>
+          <a class="btn" href="{{GITHUB_COMMUNITY_URL}}">get community on github</a>
+          <a class="btn sm" href="{{DOCKERHUB_URL}}">pull from docker hub</a>
         </div>
       </div>
 
       <div class="card pricing-card featured">
         <div>
-          <span class="tag">MOST POPULAR &bull; SOLO PRO</span>
-          <h3>Solo Pro</h3>
+          <span class="tag">most popular &bull; solo pro</span>
+          <h3>solo pro</h3>
           <div class="price">$24 <span>one-time</span></div>
           <ul class="check">
-            <li>Everything in Community Edition</li>
-            <li>LocalStack AWS Emulator (S3, SQS, SNS, IAM, STS)</li>
-            <li>Azurite Azure Blob, Queue &amp; Table Emulator</li>
-            <li>Local Ollama AI Runtime &amp; RCA Enrichment</li>
-            <li>MLflow Server Auto-Wired to Postgres &amp; S3</li>
-            <li>Incident Lab Chaos &amp; Failure Simulator</li>
+            <li>everything in community edition</li>
+            <li>localstack aws emulator (s3, sqs, sns, iam, sts)</li>
+            <li>azurite azure blob, queue &amp; table emulator</li>
+            <li>local ollama ai runtime &amp; rca enrichment</li>
+            <li>mlflow server auto-wired to postgres &amp; s3</li>
+            <li>incident lab chaos &amp; failure simulator</li>
           </ul>
         </div>
         <div class="pricing-actions">
-          <a class="btn primary" href="{{GUMROAD_PRO_URL}}">Get PocketShift Pro ($24)</a>
+          <a class="btn primary" href="{{GUMROAD_PRO_URL}}">get pocketshift pro ($24)</a>
         </div>
       </div>
 
       <div class="card pricing-card">
         <div>
-          <span class="tag violet">UP TO 10 DEVS / CLIENT POCs</span>
-          <h3>Team / Agency</h3>
+          <span class="tag violet">up to 10 devs / client pocs</span>
+          <h3>team / agency</h3>
           <div class="price">$69 <span>one-time</span></div>
           <ul class="check">
-            <li>Everything in Solo Pro for up to 10 engineers</li>
-            <li>Unlimited local client POC environments</li>
-            <li>Marketplace-ready Helm 3 Chart included</li>
-            <li>Standardized Audit &amp; Runbook Templates</li>
-            <li>Commercial team license &amp; v2.x updates</li>
+            <li>everything in solo pro for up to 10 engineers</li>
+            <li>unlimited local client poc environments</li>
+            <li>marketplace-ready helm 3 chart included</li>
+            <li>standardized audit &amp; runbook templates</li>
+            <li>commercial team license &amp; v2.x updates</li>
           </ul>
         </div>
         <div class="pricing-actions">
-          <a class="btn" href="{{GUMROAD_TEAM_URL}}">Get Team / Agency ($69)</a>
+          <a class="btn" href="{{GUMROAD_TEAM_URL}}">get team / agency ($69)</a>
         </div>
       </div>
     </div>
   </section>
 
   <section id="faq" class="container">
-    <h2>Frequently Asked Questions</h2>
+    <h2>frequently asked questions</h2>
     <div class="faq-item">
-      <h3>Is PocketShift safe to run inside an existing production repository?</h3>
-      <p>Yes. Your project directory is mounted strictly read-only (<code>/workspace:ro</code>). PocketShift never edits, overwrites, or deletes user files&mdash;all generated workloads, IaC blueprints, SQLite databases, and wired configs live inside <code>.pocketshift/</code>.</p>
+      <h3>is pocketshift safe to run inside an existing production repository?</h3>
+      <p>yes. your project directory is mounted strictly read-only (<code>/workspace:ro</code>). pocketshift never edits, overwrites, or deletes user files&mdash;all generated workloads, iac blueprints, sqlite databases, and wired configs live inside <code>.pocketshift/</code>.</p>
     </div>
     <div class="faq-item">
-      <h3>How do Global IAM credentials and Auto-Wiring work?</h3>
-      <p>Run <code>./pocketshift init</code> to configure your <code>cluster-admin</code> username/password and select pinned catalog versions. PocketShift writes chmod-<code>0600</code> credentials and auto-wired endpoints (<code>DATABASE_URL</code>, <code>REDIS_URL</code>, <code>AWS_ENDPOINT_URL</code>, <code>MLFLOW_TRACKING_URI</code>) into <code>.pocketshift/wired.env</code> and <code>.pocketshift/integrations.json</code>.</p>
+      <h3>how do global iam credentials and auto-wiring work?</h3>
+      <p>run <code>./pocketshift init</code> to configure your <code>cluster-admin</code> username/password and select pinned catalog versions. pocketshift writes chmod-<code>0600</code> credentials and auto-wired endpoints (<code>DATABASE_URL</code>, <code>REDIS_URL</code>, <code>AWS_ENDPOINT_URL</code>, <code>MLFLOW_TRACKING_URI</code>) into <code>.pocketshift/wired.env</code> and <code>.pocketshift/integrations.json</code>.</p>
     </div>
     <div class="faq-item">
-      <h3>How much RAM does PocketShift actually use?</h3>
-      <p>Each core container (<code>control-plane</code>, <code>prometheus</code>, <code>grafana</code>) is hard-capped at 256 MB RAM. All 7 optional catalog services run via Docker Compose profiles and consume <strong>0 MB RAM</strong> until installed.</p>
+      <h3>how much ram does pocketshift actually use?</h3>
+      <p>each core container (<code>control-plane</code>, <code>prometheus</code>, <code>grafana</code>) is hard-capped at 256 mb ram. all 7 optional catalog services run via docker compose profiles and consume <strong>0 mb ram</strong> until installed.</p>
     </div>
     <div class="faq-item">
-      <h3>Does it work 100% offline without paid AI keys or cloud accounts?</h3>
-      <p>Yes. Both the Web Console and this website load zero external CDNs. Observability charts, DevSecOps scans, incident RCA, offline AI answers, LocalStack AWS, and Azurite Azure run completely locally with zero cloud spend.</p>
+      <h3>does it work 100% offline without paid ai keys or cloud accounts?</h3>
+      <p>yes. both the web console and this website load zero external cdns. observability charts, devsecops scans, incident rca, offline ai answers, localstack aws, and azurite azure run completely locally with zero cloud spend.</p>
     </div>
   </section>
 
   <footer>
-    <div class="container">
-      PocketShift v2.0.0 &bull; <a href="docs.html">Documentation</a> &bull; <a href="{{GITHUB_COMMUNITY_URL}}">GitHub</a> &bull; <a href="{{DOCKERHUB_URL}}">Docker Hub</a>
+    <div class="container footer-inner">
+      <span class="footer-logo" aria-hidden="true">
+        <svg viewBox="0 0 512 512" class="pocketshift-logo">
+          <circle cx="256" cy="256" r="216" fill="none" stroke="#F472B6" stroke-width="14"/>
+          <g transform="translate(256,256)">
+            <circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/>
+            <g transform="rotate(60)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+            <g transform="rotate(120)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+            <g transform="rotate(180)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+            <g transform="rotate(240)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#FB923C" stroke-width="8" opacity="0.75"/></g>
+            <g transform="rotate(300)"><circle cx="0" cy="-68" r="132" fill="none" stroke="#F472B6" stroke-width="8" opacity="0.75"/></g>
+          </g>
+        </svg>
+      </span>
+      <span>pocketshift v2.0.0 &bull; <a href="docs.html">documentation</a> &bull; <a href="{{GITHUB_COMMUNITY_URL}}">github</a> &bull; <a href="{{DOCKERHUB_URL}}">docker hub</a></span>
     </div>
   </footer>
 
