@@ -436,10 +436,37 @@ echo "  [PASS] All 4 dist/ artifacts (including app/static/) verified"
 
 echo "[7/7] Live Docker stack verification..."
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  verify_viewer_user="verify-viewer"
   cleanup() {
+    local rc=$?
+    trap - EXIT INT TERM
+    if [ -n "${admin_token:-}" ] && [ -n "${base_url:-}" ]; then
+      curl -s -o /dev/null -X DELETE \
+        -H "Authorization: Bearer ${admin_token}" \
+        "${base_url}/api/auth/users/${verify_viewer_user}" >/dev/null 2>&1 || true
+    fi
     ./pocketshift down >/dev/null 2>&1 || true
+    exit "$rc"
   }
   trap cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  delete_verify_viewer() {
+    local allow_not_found="${1:-false}"
+    local del_code
+    del_code="$(curl -s -o /dev/null -w "%{http_code}" -X DELETE \
+      -H "Authorization: Bearer ${admin_token}" \
+      "${base_url}/api/auth/users/${verify_viewer_user}" || true)"
+    if [ "$del_code" = "200" ] || [ "$del_code" = "204" ]; then
+      return 0
+    fi
+    if [ "$allow_not_found" = "true" ] && [ "$del_code" = "404" ]; then
+      return 0
+    fi
+    echo "  [FAIL] DELETE /api/auth/users/${verify_viewer_user} returned HTTP ${del_code}" >&2
+    return 1
+  }
 
   ./pocketshift init --defaults
   ./pocketshift up
@@ -479,13 +506,14 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   admin_token="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["user"]["role"]=="cluster-admin"; print(d["access_token"])' "$login_resp")"
   echo "  [PASS] POST /api/auth/login (cluster-admin) -> HTTP 200 + token"
 
-  # Create viewer user & verify RBAC 403 enforcement
+  # Create viewer user (deleting any leftover user first) & verify RBAC 403 enforcement
+  delete_verify_viewer true
   viewer_pass="ViewerPass!123"
   curl -fsS -X POST -H "Authorization: Bearer ${admin_token}" -H "Content-Type: application/json" \
-    -d "{\"username\":\"verify-viewer\",\"password\":\"${viewer_pass}\",\"role\":\"viewer\"}" \
+    -d "{\"username\":\"${verify_viewer_user}\",\"password\":\"${viewer_pass}\",\"role\":\"viewer\"}" \
     "${base_url}/api/auth/users" >/dev/null
   viewer_login="$(curl -fsS -X POST -H "Content-Type: application/json" \
-    -d "{\"username\":\"verify-viewer\",\"password\":\"${viewer_pass}\"}" \
+    -d "{\"username\":\"${verify_viewer_user}\",\"password\":\"${viewer_pass}\"}" \
     "${base_url}/api/auth/login")"
   viewer_token="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["access_token"])' "$viewer_login")"
   viewer_post_code="$(curl -s -o /dev/null -w "%{http_code}" -X POST \
@@ -512,6 +540,10 @@ assert "items" in l and isinstance(l["items"], list)
 assert "services" in i and "links" in i
 PY
   echo "  [PASS] GET /api/observability/{metrics,logs} & /api/integrations -> HTTP 200"
+
+  # Clean up temporary viewer user after RBAC/read-only verification
+  delete_verify_viewer false
+  echo "  [PASS] Cleanup DELETE /api/auth/users/${verify_viewer_user} -> HTTP 200"
 
   for endpoint in \
     "/api/auth/me" \
@@ -618,7 +650,7 @@ PY
   ./pocketshift export-audit
   ./pocketshift demo
   ./pocketshift down
-  trap - EXIT
+  trap - EXIT INT TERM
   echo "  [PASS] Live Docker stack checks passed"
 else
   echo "  [SKIP] Docker daemon is not reachable in this environment; skipping live container up/HTTP/demo/down tests."
