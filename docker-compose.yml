@@ -18,8 +18,10 @@ services:
     build:
       context: ./app
       dockerfile: Dockerfile
-    image: pocketshift/control-plane:2.0.0
+    image: pocketshift/control-plane:3.0.0
     user: "1000:1000"
+    group_add:
+      - "${POCKETSHIFT_DOCKER_GID:-1000}"
     mem_limit: 256m
     restart: unless-stopped
     ports:
@@ -52,6 +54,7 @@ services:
     volumes:
       - .:/workspace:ro
       - ./.pocketshift:/state:rw
+      - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
       interval: 10s

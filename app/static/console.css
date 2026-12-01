@@ -1,4 +1,4 @@
-/* pocketshift v2.0 — obsidian & rose-gold/bronze design system */
+/* pocketshift v3.0 — obsidian & rose-gold/bronze design system */
 :root {
   --bg: #070a10;
   --bg-elevated: #0e131d;
@@ -1408,6 +1408,61 @@ tr.clickable:hover { background: var(--surface-3); cursor: pointer; }
 }
 .toast.warn { border-left-color: var(--gold); }
 .toast.error { border-left-color: var(--rose); }
+
+/* =================================================================
+   v3.0 live workload cards, deploy modal & container logs drawer
+   ================================================================= */
+.workload-card {
+  border-color: rgba(244, 114, 182, 0.24);
+}
+.workload-metrics-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  margin-top: 8px;
+}
+.workload-metrics-row span {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+.workload-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.deploy-modal {
+  width: min(520px, 94vw);
+}
+.deploy-modal .cmd-head, .logs-modal .cmd-head {
+  justify-content: space-between;
+}
+.deploy-modal-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.logs-modal {
+  width: min(880px, 95vw);
+}
+.logs-modal-body {
+  padding: 12px 16px 16px;
+}
+.log-stream-pre {
+  margin: 0;
+  max-height: 62vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.77rem;
+  line-height: 1.5;
+}
 
 @media (max-width: 1200px) {
   .audit-viz-grid { grid-template-columns: repeat(2, 1fr); }

@@ -155,20 +155,85 @@ def install_logging_handler() -> logging.Logger:
     return logger
 
 
+def _infer_log_level(stream: str, message: str) -> str:
+    low = (message or "").lower()
+    if stream == "stderr" and any(k in low for k in ("error", "fatal", "exception", "traceback", "panic", "fail")):
+        return "ERROR"
+    if any(k in low for k in ("error:", "fatal:", "traceback", "exception", "critical")):
+        return "ERROR"
+    if stream == "stderr" or any(k in low for k in ("warn:", "warning", "deprecated")):
+        return "WARN"
+    return "INFO"
+
+
 def query_logs(
     *,
     level: str = "ALL",
     component: str = "",
     q: str = "",
     limit: int = 100,
+    source: str = "platform",
+    container: str = "",
 ) -> dict[str, Any]:
-    """Query structured platform logs from the ring buffer with filtering."""
+    """Query structured platform logs or live Docker container logs with filtering."""
     norm_level = (level or "ALL").strip().upper()
     if norm_level == "WARNING":
         norm_level = "WARN"
     comp_filter = (component or "").strip().lower()
     search_q = (q or "").strip().lower()
     bounded_limit = max(1, min(500, int(limit)))
+    src = (source or "platform").strip().lower()
+
+    if src == "container":
+        target_name = (container or "").strip()
+        items: list[dict[str, Any]] = []
+        total_lines = 0
+        try:
+            import docker_engine
+            if docker_engine.is_available():
+                if not target_name:
+                    running = docker_engine.list_containers(all=False)
+                    target_name = running[0]["name"] if running else ""
+                if target_name:
+                    log_res = docker_engine.get_container_logs(target_name, tail=bounded_limit)
+                    raw_lines = log_res.get("lines") or []
+                    total_lines = len(raw_lines)
+                    target_name = log_res.get("container") or target_name
+                    for line in reversed(raw_lines):
+                        lvl = _infer_log_level(line.get("stream", "stdout"), line.get("message", ""))
+                        if norm_level != "ALL" and lvl != norm_level:
+                            continue
+                        msg = str(line.get("message", ""))
+                        if search_q and search_q not in msg.lower():
+                            continue
+                        items.append(
+                            {
+                                "ts": line.get("ts") or db.utcnow_iso(),
+                                "level": lvl,
+                                "component": target_name[:48],
+                                "message": redact_secrets(msg)[:1000],
+                                "details": f"stream={line.get('stream', 'stdout')}",
+                            }
+                        )
+        except Exception as exc:
+            items = [
+                {
+                    "ts": db.utcnow_iso(),
+                    "level": "WARN",
+                    "component": target_name or "docker",
+                    "message": f"Unable to fetch container logs: {exc}",
+                    "details": None,
+                }
+            ]
+        return {
+            "total_buffered": total_lines,
+            "returned": len(items),
+            "level": norm_level,
+            "component": component,
+            "source": "container",
+            "container": target_name or None,
+            "items": items[:bounded_limit],
+        }
 
     with _LOG_LOCK:
         snapshot = list(_LOG_BUFFER)
@@ -198,6 +263,8 @@ def query_logs(
         "returned": len(filtered),
         "level": norm_level,
         "component": component,
+        "source": "platform",
+        "container": None,
         "items": filtered,
     }
 
@@ -386,6 +453,46 @@ def get_observability_metrics(range_key: str = "15m", *, http_requests_total: in
         "source": "sqlite",
     }
 
+    container_metrics: list[dict[str, Any]] = []
+    try:
+        import docker_engine
+        if docker_engine.is_available():
+            for ctr in docker_engine.list_containers(all=False):
+                st = docker_engine.get_container_stats(ctr["name"])
+                container_metrics.append(
+                    {
+                        "id": ctr["id"],
+                        "name": ctr["name"],
+                        "service_name": ctr.get("service_name", ctr["name"]),
+                        "state": ctr["state"],
+                        "cpu_percent": st.get("cpu_percent", 0.0),
+                        "memory_mb": st.get("memory_mb", 0.0),
+                        "memory_limit_mb": st.get("memory_limit_mb", 0.0),
+                        "memory_percent": st.get("memory_percent", 0.0),
+                        "is_pocketshift": ctr.get("is_pocketshift", False),
+                        "managed_workload": ctr.get("managed_workload", False),
+                    }
+                )
+    except Exception:
+        container_metrics = []
+
+    total_ctr_mem = round(sum(float(c.get("memory_mb", 0.0)) for c in container_metrics), 2)
+    total_ctr_cpu = round(sum(float(c.get("cpu_percent", 0.0)) for c in container_metrics), 2)
+    series["containers_memory_mb"] = {
+        "timestamps": [now_iso],
+        "values": [total_ctr_mem],
+        "unit": "MB",
+        "summary": _summarize_series([total_ctr_mem]),
+        "source": "docker-stats" if container_metrics else "runtime-fallback",
+    }
+    series["containers_cpu_percent"] = {
+        "timestamps": [now_iso],
+        "values": [total_ctr_cpu],
+        "unit": "%",
+        "summary": _summarize_series([total_ctr_cpu]),
+        "source": "docker-stats" if container_metrics else "runtime-fallback",
+    }
+
     has_prom_series = any(s.get("source") == "prometheus" for s in series.values())
     return {
         "range": rng,
@@ -393,6 +500,7 @@ def get_observability_metrics(range_key: str = "15m", *, http_requests_total: in
         "source": "prometheus" if has_prom_series else "sqlite-fallback",
         "generated_at": now_iso,
         "series": series,
+        "containers": container_metrics,
     }
 
 

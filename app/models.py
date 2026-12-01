@@ -1,4 +1,4 @@
-"""Pydantic v2 request and response schemas for PocketShift v2.0 Control Plane."""
+"""Pydantic v2 request and response schemas for PocketShift v3.0 Control Plane."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ class DbCounts(BaseModel):
     ml_runs: int = 0
     users: int = 0
     sessions: int = 0
+    deployed_workloads: int = 0
 
 
 class DbStatusResponse(BaseModel):
@@ -116,6 +117,7 @@ class AuditResponse(BaseModel):
 class DiagnoseRequest(BaseModel):
     scenario: str | None = Field(default=None, max_length=128)
     logs: str | None = Field(default=None, max_length=50000)
+    container_name: str | None = Field(default=None, max_length=128)
 
 
 class DiagnoseResponse(BaseModel):
@@ -130,6 +132,8 @@ class DiagnoseResponse(BaseModel):
     ollama_used: bool
     ollama_summary: str
     markdown_runbook: str
+    inspected_containers: list[dict[str, Any]] = Field(default_factory=list)
+    live_logs_excerpt: str | None = None
 
 
 class AuditHistoryItem(BaseModel):
@@ -437,6 +441,7 @@ class ObservabilityMetricsResponse(BaseModel):
     source: str
     generated_at: str
     series: dict[str, MetricSeries]
+    containers: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ObservabilityLogItem(BaseModel):
@@ -452,6 +457,8 @@ class ObservabilityLogsResponse(BaseModel):
     returned: int
     level: str
     component: str
+    source: str = "platform"
+    container: str | None = None
     items: list[ObservabilityLogItem]
 
 
@@ -464,3 +471,68 @@ class IntegrationsResponse(BaseModel):
     services: list[dict[str, Any]]
     links: list[dict[str, Any]]
     env_vars: list[dict[str, Any]]
+
+
+class WorkloadDeployRequest(BaseModel):
+    template: str = Field(default="python-fastapi", min_length=1, max_length=64)
+    name: str | None = Field(default=None, max_length=64)
+    subpath: str | None = Field(default=None, max_length=256)
+
+
+class WorkloadDeployResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int | None = None
+    name: str
+    template: str
+    source_type: str
+    image: str
+    container_id: str
+    container_name: str
+    host_port: int
+    container_port: int
+    url: str
+    status: str
+    wired_env_keys: list[str] = Field(default_factory=list)
+    network: str | None = None
+    deploy_dir: str | None = None
+
+
+class WorkloadActionResponse(BaseModel):
+    container: str
+    action: str
+    status: str | None = None
+    removed: bool | None = None
+
+
+class WorkloadLogsResponse(BaseModel):
+    container: str
+    id: str
+    state: str
+    tail: int
+    lines: list[dict[str, str]]
+    text: str
+
+
+class WorkloadsListResponse(BaseModel):
+    docker_available: bool
+    error: str | None = None
+    total: int
+    running_count: int
+    managed_workloads: list[dict[str, Any]]
+    catalog_services: list[dict[str, Any]]
+    host_containers: list[dict[str, Any]]
+    networks: list[dict[str, Any]] = Field(default_factory=list)
+    volumes: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class CatalogActionResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    service: str
+    action: str
+    status: str
+    container_name: str | None = None
+    host_port: int | None = None
+    url: str | None = None
+    wired_env_keys: list[str] = Field(default_factory=list)

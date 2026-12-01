@@ -215,6 +215,17 @@ def load_stack_config(state_dir: Path | None = None) -> dict[str, Any]:
     }
 
 
+def _detect_docker_gid() -> str:
+    raw_host = os.environ.get("DOCKER_HOST", "").strip()
+    sock_path = raw_host[len("unix://"):] if raw_host.startswith("unix://") else "/var/run/docker.sock"
+    try:
+        if sock_path and os.path.exists(sock_path):
+            return str(os.stat(sock_path).st_gid)
+    except OSError:
+        pass
+    return "1000"
+
+
 def _sync_runtime_env_tags(state_dir: Path, services: dict[str, Any]) -> None:
     runtime_path = state_dir / "runtime.env"
     existing = _parse_env_file(runtime_path)
@@ -226,6 +237,7 @@ def _sync_runtime_env_tags(state_dir: Path, services: dict[str, Any]) -> None:
         "POCKETSHIFT_GRAFANA_PORT": os.environ.get("POCKETSHIFT_GRAFANA_PORT", existing.get("POCKETSHIFT_GRAFANA_PORT", "3000")),
         "POCKETSHIFT_HOST_OS": os.environ.get("POCKETSHIFT_HOST_OS", existing.get("POCKETSHIFT_HOST_OS", "linux")),
         "POCKETSHIFT_CONTAINER_ENGINE": os.environ.get("POCKETSHIFT_CONTAINER_ENGINE", existing.get("POCKETSHIFT_CONTAINER_ENGINE", "docker compose")),
+        "POCKETSHIFT_DOCKER_GID": os.environ.get("POCKETSHIFT_DOCKER_GID", existing.get("POCKETSHIFT_DOCKER_GID", _detect_docker_gid())),
     }
     for k, v in ordered_defaults.items():
         existing[k] = v
@@ -446,6 +458,8 @@ def apply_wiring(
             "enabled": enabled,
             "version": tag,
             "image": f"{comp['image_repo']}:{tag}",
+            "host_port": host_port,
+            "url": get_service_url(comp["profile"], host_port),
             "internal_endpoint": f"{comp['internal_host']}:{comp['internal_port']}" if comp["internal_port"] else "state-volume",
             "host_endpoint": f"localhost:{host_port}" if host_port else "local-only",
         })
@@ -478,8 +492,34 @@ def _probe_tcp(host: str, port: int, timeout: float = 0.12) -> bool:
         sock.close()
 
 
+def get_service_url(profile: str, host_port: int) -> str | None:
+    """Return host-accessible URL/URI for a backing service."""
+    if not host_port or host_port <= 0:
+        return None
+    if profile == "postgres":
+        return f"postgresql://localhost:{host_port}/pocketshift"
+    if profile == "redis":
+        return f"redis://localhost:{host_port}/0"
+    return f"http://localhost:{host_port}"
+
+
+def resolve_component(name_or_profile: str) -> dict[str, Any] | None:
+    """Resolve either stack id (e.g. 'postgresql') or compose profile (e.g. 'postgres')."""
+    key = (name_or_profile or "").strip().lower()
+    return _BY_ID.get(key) or _BY_PROFILE.get(key)
+
+
+def _parse_mem_limit_bytes(ram_limit: str) -> int:
+    raw = (ram_limit or "256m").strip().lower()
+    if raw.endswith("g"):
+        return int(float(raw[:-1]) * 1024 * 1024 * 1024)
+    if raw.endswith("m"):
+        return int(float(raw[:-1]) * 1024 * 1024)
+    return 256 * 1024 * 1024
+
+
 def get_integrations_graph(state_dir: Path | None = None) -> dict[str, Any]:
-    """Return live auto-wiring graph enriched with service reachability."""
+    """Return live auto-wiring graph enriched with live Docker container state, RAM, and reachability."""
     sdir = state_dir or db.get_state_dir()
     integrations_path = sdir / "integrations.json"
     if integrations_path.exists():
@@ -490,16 +530,55 @@ def get_integrations_graph(state_dir: Path | None = None) -> dict[str, Any]:
     else:
         payload = apply_wiring(sdir)
 
+    live_by_service: dict[str, dict[str, Any]] = {}
+    stats_fn = None
+    try:
+        import docker_engine
+        if docker_engine.is_available():
+            stats_fn = docker_engine.get_container_stats
+            for ctr in docker_engine.list_containers(all=True):
+                svc_key = str((ctr.get("labels") or {}).get("com.docker.compose.service") or "").lower()
+                if svc_key:
+                    live_by_service[svc_key] = ctr
+    except Exception:
+        pass
+
     for svc in payload.get("services", []):
         comp = _BY_ID.get(svc.get("id", ""))
         if not comp:
             svc["reachable"] = False
+            svc["container_status"] = "not_created"
+            svc["ram_mb"] = 0.0
             continue
-        if comp["id"] == "incident-lab":
-            svc["reachable"] = (sdir / "incident-mode").exists()
+        port_val = int(os.environ.get(comp["port_env"], comp["default_port"])) if comp["port_env"] else 0
+        svc["host_port"] = port_val
+        svc["url"] = get_service_url(comp["profile"], port_val)
+        ctr = live_by_service.get(comp["profile"])
+        if ctr is not None:
+            cstate = str(ctr.get("state", "")).lower()
+            is_running = cstate == "running"
+            svc["container_status"] = "running" if is_running else "stopped"
+            svc["container_name"] = ctr.get("name")
+            if ctr.get("host_port"):
+                svc["host_port"] = int(ctr["host_port"])
+                svc["url"] = get_service_url(comp["profile"], svc["host_port"])
+            if is_running and stats_fn is not None:
+                st = stats_fn(ctr["name"])
+                svc["ram_mb"] = st.get("memory_mb", 0.0)
+                svc["cpu_percent"] = st.get("cpu_percent", 0.0)
+            else:
+                svc["ram_mb"] = 0.0
+                svc["cpu_percent"] = 0.0
+            svc["reachable"] = is_running
         else:
-            port_val = int(os.environ.get(comp["port_env"], comp["default_port"])) if comp["port_env"] else 0
-            svc["reachable"] = _probe_tcp(comp["internal_host"], comp["internal_port"]) or _probe_tcp("127.0.0.1", port_val)
+            if comp["id"] == "incident-lab":
+                tcp_up = (sdir / "incident-mode").exists()
+            else:
+                tcp_up = _probe_tcp(comp["internal_host"], comp["internal_port"]) or _probe_tcp("127.0.0.1", port_val)
+            svc["container_status"] = "running" if tcp_up else "not_created"
+            svc["ram_mb"] = 0.0
+            svc["cpu_percent"] = 0.0
+            svc["reachable"] = tcp_up
     return payload
 
 
@@ -526,7 +605,7 @@ def get_wired_env_for_scaffold(state_dir: Path | None = None) -> dict[str, str]:
 def set_service_enabled(name_or_profile: str, enabled: bool, state_dir: Path | None = None) -> dict[str, Any]:
     """Enable or disable a catalog component in stack.json and refresh wiring."""
     sdir = state_dir or db.get_state_dir()
-    comp = _BY_ID.get(name_or_profile) or _BY_PROFILE.get(name_or_profile)
+    comp = resolve_component(name_or_profile)
     if not comp:
         raise ValueError(f"Unknown service '{name_or_profile}'.")
     stack = load_stack_config(sdir)
@@ -542,6 +621,187 @@ def set_service_enabled(name_or_profile: str, enabled: bool, state_dir: Path | N
     (sdir / "stack.json").write_text(json.dumps(stack, indent=2), encoding="utf-8")
     _sync_runtime_env_tags(sdir, stack["services"])
     return apply_wiring(sdir)
+
+
+def _catalog_container_spec(comp: dict[str, Any], image: str, host_port: int, wired: dict[str, str]) -> dict[str, Any]:
+    """Build Docker container creation arguments matching docker-compose.yml for a catalog service."""
+    profile = comp["profile"]
+    spec: dict[str, Any] = {
+        "name": f"pocketshift-{profile}-1",
+        "image": image,
+        "ports": {comp["internal_port"]: host_port} if comp["internal_port"] > 0 and host_port > 0 else {},
+        "env": {},
+        "volumes": [],
+        "cmd": None,
+        "user": None,
+        "mem_limit_bytes": _parse_mem_limit_bytes(comp["ram_limit"]),
+        "aliases": [profile, comp["internal_host"]],
+    }
+    if profile == "postgres":
+        spec["env"] = {
+            "POSTGRES_USER": wired.get("POSTGRES_USER", "pocketshift"),
+            "POSTGRES_PASSWORD": wired.get("POSTGRES_PASSWORD", "pocketshift_local"),
+            "POSTGRES_DB": wired.get("POSTGRES_DB", "pocketshift"),
+        }
+        spec["volumes"] = ["pocketshift_postgres_data:/var/lib/postgresql/data"]
+    elif profile == "redis":
+        spec["cmd"] = ["redis-server", "--appendonly", "yes"]
+        spec["volumes"] = ["pocketshift_redis_data:/data"]
+    elif profile == "aws-mock":
+        spec["env"] = {"SERVICES": "s3,sqs,sns,iam,sts", "AWS_DEFAULT_REGION": "us-east-1"}
+    elif profile == "azure-mock":
+        az_q = int(os.environ.get("POCKETSHIFT_AZURE_QUEUE_PORT", "10001"))
+        az_t = int(os.environ.get("POCKETSHIFT_AZURE_TABLE_PORT", "10002"))
+        spec["ports"] = {10000: host_port, 10001: az_q, 10002: az_t}
+        spec["cmd"] = ["azurite", "--blobHost", "0.0.0.0", "--queueHost", "0.0.0.0", "--tableHost", "0.0.0.0"]
+    elif profile == "ollama-ai":
+        spec["volumes"] = ["pocketshift_ollama_data:/root/.ollama"]
+    elif profile == "mlflow":
+        spec["env"] = {
+            "MLFLOW_BACKEND_STORE_URI": wired.get("MLFLOW_BACKEND_STORE_URI", "sqlite:////mlflow/mlflow.db"),
+            "MLFLOW_DEFAULT_ARTIFACT_ROOT": wired.get("MLFLOW_DEFAULT_ARTIFACT_ROOT", "/mlflow/artifacts"),
+            "AWS_ENDPOINT_URL": wired.get("AWS_ENDPOINT_URL", ""),
+            "AWS_ACCESS_KEY_ID": wired.get("AWS_ACCESS_KEY_ID", "test"),
+            "AWS_SECRET_ACCESS_KEY": wired.get("AWS_SECRET_ACCESS_KEY", "test"),
+            "AWS_DEFAULT_REGION": wired.get("AWS_DEFAULT_REGION", "us-east-1"),
+        }
+        spec["volumes"] = ["pocketshift_mlflow_data:/mlflow"]
+        spec["cmd"] = [
+            "mlflow", "server", "--host", "0.0.0.0", "--port", "5000",
+            "--backend-store-uri", spec["env"]["MLFLOW_BACKEND_STORE_URI"],
+            "--default-artifact-root", spec["env"]["MLFLOW_DEFAULT_ARTIFACT_ROOT"],
+        ]
+    elif profile == "incident-lab":
+        spec["user"] = "1000:1000"
+        spec["cmd"] = [
+            "/bin/sh", "-c",
+            'echo "[incident-lab] Ready."; while true; do mode="healthy"; '
+            '[ -f /state/incident-mode ] && mode=$(cat /state/incident-mode 2>/dev/null || echo "healthy"); '
+            'case "$mode" in crashloop) echo "[incident-lab] ERROR: simulated CrashLoopBackOff" >&2; exit 1 ;; '
+            '*) echo "[incident-lab] heartbeat OK (mode=$mode)"; sleep 15 ;; esac; done',
+        ]
+    return spec
+
+
+def install_service(name_or_profile: str, state_dir: Path | None = None) -> dict[str, Any]:
+    """Start a real backing service container on pocketshift_net and dynamically recompute wiring."""
+    sdir = state_dir or db.get_state_dir()
+    comp = resolve_component(name_or_profile)
+    if not comp:
+        raise ValueError(f"Unknown service '{name_or_profile}'.")
+
+    edition = os.environ.get("POCKETSHIFT_EDITION", "pro").lower()
+    if comp["tier"] == "pro" and edition == "community":
+        raise PermissionError(f"Service '{comp['profile']}' requires PocketShift Pro edition.")
+
+    integrations = set_service_enabled(comp["id"], True, state_dir=sdir)
+    stack = load_stack_config(sdir)
+    scfg = stack.get("services", {}).get(comp["id"], {})
+    tag = os.environ.get(comp["tag_env"], "").strip() or str(scfg.get("version") or comp["default_tag"])
+    image = f"{comp['image_repo']}:{tag}"
+    host_port = int(os.environ.get(comp["port_env"], comp["default_port"])) if comp["port_env"] else 0
+
+    import docker_engine
+
+    if not docker_engine.is_available():
+        raise docker_engine.DockerEngineError(
+            "Docker daemon is not reachable; updated stack wiring in .pocketshift/wired.env only.",
+            status_code=503,
+        )
+
+    existing = None
+    for ctr in docker_engine.list_containers(all=True):
+        labels = ctr.get("labels") or {}
+        if labels.get("com.docker.compose.service") == comp["profile"] or ctr.get("name") == f"pocketshift-{comp['profile']}-1":
+            existing = ctr
+            break
+
+    container_name = f"pocketshift-{comp['profile']}-1"
+    if existing is not None:
+        container_name = existing["name"]
+        if existing.get("state") != "running":
+            docker_engine.start_container(container_name)
+    else:
+        wired = _parse_env_file(sdir / "wired.env")
+        spec = _catalog_container_spec(comp, image, host_port, wired)
+        for vol_bind in spec["volumes"]:
+            vol_name = vol_bind.split(":", 1)[0]
+            if vol_name and not vol_name.startswith("/"):
+                docker_engine.ensure_volume(vol_name)
+        docker_engine.pull_image(image)
+        net_name = docker_engine.ensure_network()
+        docker_engine.create_and_start_container(
+            name=spec["name"],
+            image=spec["image"],
+            network=net_name,
+            ports=spec["ports"],
+            env=spec["env"],
+            labels={
+                "com.docker.compose.project": "pocketshift",
+                "com.docker.compose.service": comp["profile"],
+                "pocketshift.managed": "true",
+            },
+            volumes=spec["volumes"],
+            cmd=spec["cmd"],
+            user=spec["user"],
+            mem_limit_bytes=spec["mem_limit_bytes"],
+            restart_policy="unless-stopped",
+            aliases=spec["aliases"],
+        )
+
+    url = get_service_url(comp["profile"], host_port)
+    wired_keys = [ev["name"] for ev in integrations.get("env_vars", []) if ev.get("configured")]
+    db.record_event(
+        category="catalog",
+        level="info",
+        title=f"Installed & started backing service '{comp['profile']}'",
+        details=f"container={container_name}, image={image}, port={host_port}",
+    )
+    return {
+        "service": comp["profile"],
+        "action": "install",
+        "status": "running",
+        "container_name": container_name,
+        "host_port": host_port or None,
+        "url": url,
+        "wired_env_keys": wired_keys,
+    }
+
+
+def remove_service(name_or_profile: str, state_dir: Path | None = None) -> dict[str, Any]:
+    """Stop & remove a real backing service container (preserving volumes) and recompute wiring."""
+    sdir = state_dir or db.get_state_dir()
+    comp = resolve_component(name_or_profile)
+    if not comp:
+        raise ValueError(f"Unknown service '{name_or_profile}'.")
+
+    import docker_engine
+
+    removed_name: str | None = None
+    if docker_engine.is_available():
+        for ctr in docker_engine.list_containers(all=True):
+            labels = ctr.get("labels") or {}
+            if labels.get("com.docker.compose.service") == comp["profile"] or ctr.get("name") == f"pocketshift-{comp['profile']}-1":
+                docker_engine.remove_container(ctr["name"], force=True)
+                removed_name = ctr["name"]
+
+    integrations = set_service_enabled(comp["id"], False, state_dir=sdir)
+    wired_keys = [ev["name"] for ev in integrations.get("env_vars", []) if ev.get("configured")]
+    db.record_event(
+        category="catalog",
+        level="info",
+        title=f"Stopped & removed backing service '{comp['profile']}'",
+        details=f"container={removed_name or comp['profile']}, volumes_preserved=true",
+    )
+    return {
+        "service": comp["profile"],
+        "action": "remove",
+        "status": "not_created",
+        "container_name": removed_name,
+        "host_port": None,
+        "url": None,
+        "wired_env_keys": wired_keys,
+    }
 
 
 def _sync_sqlite_admin_if_initialized(username: str, pw_hash: str) -> None:

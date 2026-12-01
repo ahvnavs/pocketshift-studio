@@ -1,4 +1,4 @@
-/* PocketShift v2.0 Console Controller & Pure-SVG Visualization Toolkit */
+/* PocketShift v3.0 Console Controller & Real Docker Runtime UI */
 (function () {
   "use strict";
 
@@ -10,6 +10,10 @@
     topology: null,
     integrations: null,
     selectedNodeId: "control-plane",
+    workloads: null,
+    workloadGroupFilter: "all",
+    activeLogsContainer: null,
+    logsModalTimer: null,
     catalog: null,
     catalogFilter: "all",
     cloud: null,
@@ -28,6 +32,8 @@
     logLevel: "ALL",
     logComponent: "",
     logSearch: "",
+    logSource: "platform",
+    logContainer: "",
     visibleLogs: [],
     eventCategoryFilter: "",
     aiStatus: null,
@@ -212,12 +218,18 @@
     const readOnly = !canMutate();
     const lockTip = "read-only role (viewer): mutating actions require developer or cluster-admin";
     [
+      "openDeployModalBtn",
+      "workloadsDeployTriggerBtn",
+      "quickDeployTemplateBtn",
+      "confirmDeployBtn",
       "scaffoldRunBtn",
       "blueprintRunBtn",
       "runAuditBtn",
+      "diagnoseLiveBtn",
       "diagnoseCustomBtn",
       "aiAskBtn",
       "runBenchmarkBtn",
+      "qsDeployBtn",
       "qsAuditBtn",
       "qsDemoBtn",
     ].forEach(function (id) {
@@ -229,7 +241,7 @@
       else el.removeAttribute("title");
     });
 
-    document.querySelectorAll(".scenario-btn").forEach(function (btn) {
+    document.querySelectorAll(".scenario-btn, .wl-mutate-btn, .cat-mutate-btn").forEach(function (btn) {
       btn.disabled = readOnly;
       btn.classList.toggle("rbac-locked", readOnly);
       if (readOnly) btn.setAttribute("title", lockTip);
@@ -323,7 +335,7 @@
   function firstTargetFor(persp) {
     if (persp === "admin") return "sec-observability";
     if (persp === "ai") return "sec-ai-hub";
-    return "sec-overview";
+    return "sec-workloads";
   }
 
   function switchPerspective(persp, targetId) {
@@ -800,6 +812,271 @@
     }).join("");
   }
 
+  /* ---------- live docker workloads & log drawer (v3.0) ---------- */
+  async function loadWorkloads() {
+    try {
+      const data = await fetchJson("/api/workloads");
+      state.workloads = data;
+      const badge = $("dockerRuntimeBadge");
+      if (badge) {
+        if (data.docker_available) {
+          badge.textContent = "docker: online (" + data.running_count + "/" + data.total + " running)";
+          badge.className = "pill ok-pill";
+        } else {
+          badge.textContent = "docker: unreachable";
+          badge.className = "pill warn-pill";
+        }
+      }
+      populateContainerSelectors(data);
+      renderWorkloads();
+    } catch (err) {
+      showToast("workloads load error: " + err.message, "error");
+    }
+  }
+
+  function allContainersFromWorkloads(data) {
+    if (!data) return [];
+    const managed = (data.managed_workloads || []).map(function (c) { return Object.assign({ _group: "managed" }, c); });
+    const catalog = (data.catalog_services || []).map(function (c) { return Object.assign({ _group: "catalog" }, c); });
+    const host = (data.host_containers || []).map(function (c) { return Object.assign({ _group: "host" }, c); });
+    return managed.concat(catalog, host);
+  }
+
+  function populateContainerSelectors(data) {
+    const all = allContainersFromWorkloads(data);
+    const logSel = $("logContainerSelect");
+    if (logSel) {
+      const prev = state.logContainer || logSel.value;
+      logSel.innerHTML = all.length
+        ? all.map(function (c) {
+            return '<option value="' + escapeHtml(c.name) + '">' + escapeHtml(c.name) + " (" + escapeHtml(c.state) + ")</option>";
+          }).join("")
+        : '<option value="">no containers</option>';
+      if (prev && all.some(function (c) { return c.name === prev; })) {
+        logSel.value = prev;
+        state.logContainer = prev;
+      } else if (all.length) {
+        state.logContainer = all[0].name;
+        logSel.value = state.logContainer;
+      }
+    }
+
+    const rcaSel = $("rcaContainerSelect");
+    if (rcaSel) {
+      const prevRca = rcaSel.value;
+      rcaSel.innerHTML = '<option value="">auto-detect exited / unhealthy container</option>' +
+        all.map(function (c) {
+          return '<option value="' + escapeHtml(c.name) + '">' + escapeHtml(c.name) + " (" + escapeHtml(c.state) + ")</option>";
+        }).join("");
+      if (prevRca) rcaSel.value = prevRca;
+    }
+  }
+
+  function renderWorkloads() {
+    const grid = $("workloadsGrid");
+    const meta = $("workloadsSummaryMeta");
+    if (!grid) return;
+    const data = state.workloads;
+    if (!data) {
+      grid.innerHTML = '<div class="svc-card"><div class="muted">loading live docker containers...</div></div>';
+      return;
+    }
+    if (!data.docker_available) {
+      if (meta) meta.textContent = "docker socket not reachable";
+      grid.innerHTML =
+        '<div class="svc-card">' +
+          '<div class="svc-top"><strong>docker daemon unreachable</strong><span class="pill warn-pill">offline</span></div>' +
+          '<p class="muted" style="font-size:0.79rem;">' + escapeHtml(toLowerUi(data.error || "mount /var/run/docker.sock into control-plane to deploy and inspect live containers.")) + "</p>" +
+          '<div class="copy-cmd-row"><code>./pocketshift doctor</code><button class="btn btn-sm" data-copy-val="./pocketshift doctor" type="button">copy</button></div>' +
+        "</div>";
+      return;
+    }
+
+    const all = allContainersFromWorkloads(data);
+    const filtered = all.filter(function (c) {
+      if (state.workloadGroupFilter === "all") return true;
+      return c._group === state.workloadGroupFilter;
+    });
+    if (meta) {
+      meta.textContent =
+        (data.managed_workloads || []).length + " workloads \u2022 " +
+        (data.catalog_services || []).length + " core/catalog \u2022 " +
+        (data.host_containers || []).length + " host";
+    }
+
+    if (!filtered.length) {
+      grid.innerHTML =
+        '<div class="svc-card">' +
+          '<div class="svc-top"><strong>no containers in this view</strong><span class="pill">0</span></div>' +
+          '<p class="muted" style="font-size:0.79rem;">click <strong>+ deploy live workload</strong> above to build and run a real container on <code>pocketshift_net</code>.</p>' +
+        "</div>";
+      return;
+    }
+
+    grid.innerHTML = filtered.map(function (c) {
+      const running = c.state === "running";
+      const stateCls = running ? "ok-pill" : (c.state === "exited" || c.state === "restarting" ? "err-pill" : "warn-pill");
+      const groupLabel = c._group === "managed" ? "workload" : (c._group === "catalog" ? "pocketshift" : "host");
+      const portLabel = c.host_port ? (":" + c.host_port) : "internal";
+      const canRemove = c._group === "managed" || !running;
+      const roAttr = canMutate() ? "" : " disabled";
+
+      return '<div class="svc-card' + (c._group === "managed" ? " workload-card" : "") + '">' +
+        '<div>' +
+          '<div class="svc-top">' +
+            '<div>' +
+              '<div class="svc-title">' + escapeHtml(c.workload_name || c.name) + "</div>" +
+              '<div class="svc-meta">' + escapeHtml(groupLabel) + " \u2022 " + escapeHtml(c.image) + "</div>" +
+            "</div>" +
+            '<span class="pill ' + stateCls + '">' + escapeHtml(c.state) + "</span>" +
+          "</div>" +
+          '<div class="workload-metrics-row">' +
+            "<span>id " + escapeHtml(c.id) + "</span>" +
+            "<span>port " + escapeHtml(portLabel) + "</span>" +
+            "<span>cpu " + Number(c.cpu_percent || 0).toFixed(1) + "%</span>" +
+            "<span>ram " + Number(c.memory_mb || 0).toFixed(1) + " mb</span>" +
+          "</div>" +
+          (c.wired_env_keys && c.wired_env_keys.length
+            ? '<div class="muted" style="margin-top:6px;font-size:0.73rem;">wired: <code>' + escapeHtml(c.wired_env_keys.join(", ")) + "</code></div>"
+            : "") +
+        "</div>" +
+        '<div class="workload-actions-row">' +
+          (c.url && running
+            ? '<a class="btn primary btn-sm" href="' + escapeHtml(c.url) + '" target="_blank" rel="noopener">open app</a>'
+            : "") +
+          '<button class="btn btn-sm" data-wl-logs="' + escapeHtml(c.name) + '" type="button">view logs</button>' +
+          '<button class="btn btn-sm wl-mutate-btn" data-wl-action="restart" data-wl-name="' + escapeHtml(c.name) + '"' + roAttr + ' type="button">restart</button>' +
+          (running
+            ? '<button class="btn btn-sm wl-mutate-btn" data-wl-action="stop" data-wl-name="' + escapeHtml(c.name) + '"' + roAttr + ' type="button">stop</button>'
+            : '<button class="btn btn-sm wl-mutate-btn" data-wl-action="start" data-wl-name="' + escapeHtml(c.name) + '"' + roAttr + ' type="button">start</button>') +
+          (canRemove
+            ? '<button class="btn danger btn-sm wl-mutate-btn" data-wl-action="delete" data-wl-name="' + escapeHtml(c.name) + '"' + roAttr + ' type="button">remove</button>'
+            : "") +
+        "</div>" +
+      "</div>";
+    }).join("");
+
+    grid.querySelectorAll("[data-wl-logs]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openLogsModal(btn.getAttribute("data-wl-logs"));
+      });
+    });
+    grid.querySelectorAll("[data-wl-action]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        runWorkloadAction(btn.getAttribute("data-wl-name"), btn.getAttribute("data-wl-action"));
+      });
+    });
+  }
+
+  async function runWorkloadAction(name, action) {
+    if (!name || !action) return;
+    try {
+      if (action === "delete") {
+        await fetchJson("/api/workloads/" + encodeURIComponent(name), { method: "DELETE" });
+        showToast("removed container " + name);
+      } else {
+        await fetchJson("/api/workloads/" + encodeURIComponent(name) + "/" + encodeURIComponent(action), { method: "POST" });
+        showToast(action + "ed container " + name);
+      }
+      await Promise.allSettled([loadWorkloads(), loadCatalog(), loadTopology()]);
+    } catch (err) {
+      showToast("container " + action + " failed: " + err.message, "error");
+    }
+  }
+
+  function openDeployModal(defaultTemplate) {
+    if (!canMutate()) {
+      showToast("viewer role is read-only.", "warn");
+      return;
+    }
+    if (defaultTemplate && $("deployTemplateSelect")) {
+      $("deployTemplateSelect").value = defaultTemplate;
+    }
+    const isWs = $("deployTemplateSelect").value === "workspace";
+    $("deploySubpathWrap").classList.toggle("hidden", !isWs);
+    $("deployModal").classList.remove("hidden");
+    setTimeout(function () {
+      if ($("deployNameInput")) $("deployNameInput").focus();
+    }, 20);
+  }
+
+  function closeDeployModal() {
+    $("deployModal").classList.add("hidden");
+  }
+
+  async function deployWorkload(template, name, subpath) {
+    if (!canMutate()) return;
+    const btn = $("confirmDeployBtn");
+    const qBtn = $("quickDeployTemplateBtn");
+    if (btn) btn.disabled = true;
+    if (qBtn) qBtn.disabled = true;
+    showToast("building & starting " + template + " container...");
+    try {
+      const data = await fetchJson("/api/workloads/deploy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          template: template,
+          name: (name || "").trim() || null,
+          subpath: (subpath || "").trim() || null,
+        }),
+      });
+      closeDeployModal();
+      const box = $("scaffoldResult");
+      if (box) {
+        box.classList.remove("hidden");
+        box.innerHTML =
+          '<div><strong>live container deployed:</strong> <code>' + escapeHtml(data.container_name) + '</code> ' +
+          '<a class="btn primary btn-sm" href="' + escapeHtml(data.url) + '" target="_blank" rel="noopener" style="margin-left:8px;">open ' + escapeHtml(data.url) + "</a></div>" +
+          '<div class="muted" style="margin-top:6px;">image: <code>' + escapeHtml(data.image) + "</code> \u2022 wired env: " +
+          ((data.wired_env_keys && data.wired_env_keys.length) ? data.wired_env_keys.map(function (k) { return "<code>" + escapeHtml(k) + "</code>"; }).join(" ") : "none") + "</div>";
+      }
+      showToast("deployed " + data.container_name + " on " + data.url);
+      await Promise.allSettled([loadWorkloads(), loadOverview(), loadTopology()]);
+    } catch (err) {
+      showToast("deploy failed: " + err.message, "error");
+    } finally {
+      applyRbacUi();
+    }
+  }
+
+  function openLogsModal(containerName) {
+    if (!containerName) return;
+    state.activeLogsContainer = containerName;
+    $("logsModalTitle").textContent = "logs: " + containerName;
+    $("logsModalPre").textContent = "streaming real container logs...";
+    $("logsModal").classList.remove("hidden");
+    refreshLogsModal();
+    if (state.logsModalTimer) clearInterval(state.logsModalTimer);
+    state.logsModalTimer = setInterval(refreshLogsModal, 4000);
+  }
+
+  function closeLogsModal() {
+    $("logsModal").classList.add("hidden");
+    state.activeLogsContainer = null;
+    if (state.logsModalTimer) {
+      clearInterval(state.logsModalTimer);
+      state.logsModalTimer = null;
+    }
+  }
+
+  async function refreshLogsModal() {
+    const cname = state.activeLogsContainer;
+    if (!cname) return;
+    const tail = ($("logsModalTail") && $("logsModalTail").value) || "150";
+    try {
+      const data = await fetchJson("/api/workloads/" + encodeURIComponent(cname) + "/logs?tail=" + encodeURIComponent(tail));
+      const badge = $("logsModalState");
+      if (badge) {
+        badge.textContent = data.state || "unknown";
+        badge.className = "pill " + (data.state === "running" ? "ok-pill" : "warn-pill");
+      }
+      $("logsModalPre").textContent = data.text || "(container produced no output yet)";
+    } catch (err) {
+      $("logsModalPre").textContent = "error loading logs: " + err.message;
+    }
+  }
+
   /* ---------- workloads & scaffolder / iac & ci/cd blueprints ---------- */
   async function loadTemplates() {
     const data = await fetchJson("/api/devops/templates");
@@ -930,24 +1207,58 @@
 
     grid.innerHTML = services.map(function (svc) {
       const cmd = svc.running ? svc.remove_cmd : svc.install_cmd;
+      const cStatus = svc.container_status || (svc.running ? "running" : "not_created");
       const statusBadge = svc.locked
         ? '<span class="pill err-pill">pro locked</span>'
         : (svc.running
-            ? '<span class="pill ok-pill">running</span>'
-            : '<span class="pill">idle (0 mb)</span>');
-      const actionHtml = svc.locked
+            ? '<span class="pill ok-pill">running' + (svc.ram_mb ? " (" + Number(svc.ram_mb).toFixed(0) + " mb)" : "") + "</span>"
+            : '<span class="pill">' + (cStatus === "stopped" ? "stopped (0 mb)" : "idle (0 mb)") + "</span>");
+      const roAttr = canMutate() ? "" : " disabled";
+      const actionBtn = svc.locked
         ? '<button class="btn pro-btn btn-sm" data-copy-val="' + escapeHtml(svc.install_cmd) + '" type="button">' +
           escapeHtml(toLowerUi(svc.upgrade_cta || "unlock pro ($24)")) + "</button>"
-        : '<div class="copy-cmd-row"><code>' + escapeHtml(cmd) + "</code>" +
-          '<button class="btn btn-sm" data-copy-val="' + escapeHtml(cmd) + '" type="button">copy</button></div>';
+        : (svc.running
+            ? '<button class="btn danger btn-sm cat-mutate-btn" data-cat-action="remove" data-cat-id="' + escapeHtml(svc.id) + '"' + roAttr + ' type="button">remove (stop)</button>'
+            : '<button class="btn primary btn-sm cat-mutate-btn" data-cat-action="install" data-cat-id="' + escapeHtml(svc.id) + '"' + roAttr + ' type="button">install (start)</button>');
+
+      const openLink = (svc.running && svc.url && svc.url.indexOf("http") === 0)
+        ? '<a class="btn btn-sm" href="' + escapeHtml(svc.url) + '" target="_blank" rel="noopener">open</a>'
+        : "";
 
       return '<div class="svc-card">' +
         '<div><div class="svc-top"><div><div class="svc-title">' + escapeHtml(toLowerUi(svc.name)) + "</div>" +
-        '<div class="svc-meta">' + escapeHtml(toLowerUi(svc.category)) + " \u2022 " + escapeHtml(svc.version || "") + " \u2022 ram " + escapeHtml(svc.ram_limit) + "</div></div>" +
+        '<div class="svc-meta">' + escapeHtml(toLowerUi(svc.category)) + " \u2022 " + escapeHtml(svc.version || "") + " \u2022 cap " + escapeHtml(svc.ram_limit) +
+        (svc.host_port ? " \u2022 :" + escapeHtml(svc.host_port) : "") + "</div></div>" +
         statusBadge + "</div>" +
-        '<p class="muted" style="margin-top:8px;font-size:0.79rem;">' + escapeHtml(toLowerUi(svc.description)) + "</p></div>" +
-        "<div>" + actionHtml + "</div></div>";
+        '<p class="muted" style="margin-top:8px;font-size:0.79rem;">' + escapeHtml(toLowerUi(svc.description)) + "</p>" +
+        (svc.url ? '<div class="muted" style="font-size:0.73rem;margin-top:4px;">endpoint: <code>' + escapeHtml(svc.url) + "</code></div>" : "") +
+        "</div>" +
+        '<div style="display:flex;flex-direction:column;gap:8px;">' +
+          '<div class="row-actions">' + actionBtn + openLink + "</div>" +
+          '<div class="copy-cmd-row"><code>' + escapeHtml(cmd) + "</code>" +
+          '<button class="btn btn-sm" data-copy-val="' + escapeHtml(cmd) + '" type="button">copy</button></div>' +
+        "</div></div>";
     }).join("");
+
+    grid.querySelectorAll("[data-cat-action]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        runCatalogAction(btn.getAttribute("data-cat-id"), btn.getAttribute("data-cat-action"));
+      });
+    });
+  }
+
+  async function runCatalogAction(serviceId, action) {
+    if (!serviceId || !action || !canMutate()) return;
+    showToast((action === "install" ? "starting " : "stopping ") + serviceId + "...");
+    try {
+      const data = await fetchJson("/api/catalog/" + encodeURIComponent(serviceId) + "/" + encodeURIComponent(action), {
+        method: "POST",
+      });
+      showToast(serviceId + " " + action + "ed (" + (data.status || "ok") + ") & wired.env updated");
+      await Promise.allSettled([loadCatalog(), loadWorkloads(), loadIntegrations(), loadTopology(), loadCloudStatus()]);
+    } catch (err) {
+      showToast("catalog " + action + " failed: " + err.message, "error");
+    }
   }
 
   async function loadCloudStatus() {
@@ -1131,9 +1442,40 @@
       specs.forEach(function (sp) {
         grid.appendChild(buildTimeSeriesChartCard(sp, series[sp.key]));
       });
+      renderObsContainersTable(data.containers || []);
     } catch (err) {
       showToast("metrics fetch error: " + err.message, "error");
     }
+  }
+
+  function renderObsContainersTable(containers) {
+    const wrap = $("obsContainersWrap");
+    const pill = $("obsContainersPill");
+    if (pill) pill.textContent = containers.length + " running";
+    if (!wrap) return;
+    if (!containers.length) {
+      wrap.innerHTML = '<p class="muted">no running docker containers reported (or docker socket unreachable).</p>';
+      return;
+    }
+    wrap.innerHTML =
+      "<table><thead><tr><th>container</th><th>id</th><th>cpu %</th><th>ram usage</th><th>limit</th><th>logs</th></tr></thead><tbody>" +
+      containers.map(function (c) {
+        return "<tr>" +
+          "<td><strong>" + escapeHtml(c.name) + "</strong>" +
+          (c.managed_workload ? ' <span class="pill ok-pill">workload</span>' : "") + "</td>" +
+          "<td><code>" + escapeHtml(c.id) + "</code></td>" +
+          "<td><strong>" + Number(c.cpu_percent || 0).toFixed(2) + "%</strong></td>" +
+          "<td><strong>" + Number(c.memory_mb || 0).toFixed(1) + " mb</strong> (" + Number(c.memory_percent || 0).toFixed(1) + "%)</td>" +
+          "<td>" + Number(c.memory_limit_mb || 0).toFixed(0) + " mb</td>" +
+          '<td><button class="btn btn-sm" data-obs-ctr-logs="' + escapeHtml(c.name) + '" type="button">view logs</button></td>' +
+          "</tr>";
+      }).join("") +
+      "</tbody></table>";
+    wrap.querySelectorAll("[data-obs-ctr-logs]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openLogsModal(btn.getAttribute("data-obs-ctr-logs"));
+      });
+    });
   }
 
   function startObsAutoRefresh() {
@@ -1161,6 +1503,8 @@
         "level=" + encodeURIComponent(state.logLevel),
         "component=" + encodeURIComponent(state.logComponent),
         "q=" + encodeURIComponent(state.logSearch),
+        "source=" + encodeURIComponent(state.logSource),
+        "container=" + encodeURIComponent(state.logContainer),
         "limit=100",
       ].join("&");
       const data = await fetchJson("/api/observability/logs?" + params);
@@ -1480,13 +1824,17 @@
   }
 
   /* ---------- incident rca & history ---------- */
-  async function runDiagnose(scenario, logs) {
+  async function runDiagnose(scenario, logs, containerName) {
     $("diagStatusHint").textContent = "analyzing incident...";
     try {
       const data = await fetchJson("/api/diagnose", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenario: scenario || null, logs: logs || null }),
+        body: JSON.stringify({
+          scenario: scenario || null,
+          logs: logs || null,
+          container_name: containerName || null,
+        }),
       });
       renderDiagnosis(data);
       $("diagStatusHint").textContent = "diagnosis #" + data.diagnosis_id + " saved.";
@@ -1513,18 +1861,29 @@
     $("exportDiagMdBtn").disabled = !did;
 
     const llmNote = toLowerUi(data.ollama_summary || (data.llm_enriched ? "enriched via local llm." : "deterministic offline rca."));
+    const inspectedHtml = (data.inspected_containers && data.inspected_containers.length)
+      ? '<div class="meta-label" style="margin-top:8px;">inspected host containers</div>' +
+        data.inspected_containers.map(function (c) {
+          return '<div class="muted" style="font-size:0.74rem;"><code>' + escapeHtml(c.name) + "</code> state=" +
+            escapeHtml(c.state) + " exit=" + escapeHtml(c.exit_code) + " oom=" + escapeHtml(c.oom_killed) + "</div>";
+        }).join("")
+      : "";
     $("panelBeginner").innerHTML =
       '<p style="margin-top:0;">' + escapeHtml(toLowerUi(data.beginner_guide)) + "</p>" +
-      '<div class="muted" style="font-size:0.76rem;">' + escapeHtml(llmNote) + "</div>";
+      '<div class="muted" style="font-size:0.76rem;">' + escapeHtml(llmNote) + "</div>" +
+      inspectedHtml;
 
     const cmds = (data.engineer_commands || []).join("\n");
+    const excerptHtml = data.live_logs_excerpt
+      ? '<div class="meta-label" style="margin-top:10px;">live container log excerpt</div><pre style="max-height:180px;">' + escapeHtml(data.live_logs_excerpt) + "</pre>"
+      : "";
     $("panelEngineer").innerHTML =
       '<div class="row-actions" style="justify-content:flex-end;">' +
       '<button class="btn btn-sm" data-copy-val="' + escapeHtml(cmds) + '" type="button">copy commands</button></div>' +
       "<pre>" + escapeHtml(cmds) + "</pre>" +
       '<ul style="margin:10px 0 0;padding-left:18px;font-size:0.79rem;">' +
       (data.checklist || []).map(function (c) { return "<li>" + escapeHtml(toLowerUi(c)) + "</li>"; }).join("") +
-      "</ul>";
+      "</ul>" + excerptHtml;
   }
 
   async function loadDiagnosisHistory() {
@@ -1997,26 +2356,27 @@
 
   /* ---------- ctrl+k command palette ---------- */
   const COMMANDS = [
+    { label: "developer: workloads & live runtime", hint: "sec-workloads", run: function () { switchPerspective("dev", "sec-workloads"); } },
+    { label: "action: + deploy live workload container", hint: "POST /api/workloads/deploy", run: function () { openDeployModal(); } },
     { label: "developer: overview & topology", hint: "sec-overview", run: function () { switchPerspective("dev", "sec-overview"); } },
-    { label: "developer: workloads & scaffolder", hint: "sec-workloads", run: function () { switchPerspective("dev", "sec-workloads"); } },
     { label: "developer: iac & ci/cd blueprints", hint: "sec-blueprints", run: function () { switchPerspective("dev", "sec-blueprints"); } },
     { label: "developer: service catalog", hint: "sec-catalog", run: function () { switchPerspective("dev", "sec-catalog"); } },
     { label: "developer: cloud emulation (aws / azure)", hint: "sec-cloud", run: function () { switchPerspective("dev", "sec-cloud"); } },
     { label: "admin / ops: observability (metrics & logs)", hint: "sec-observability", run: function () { switchPerspective("admin", "sec-observability"); } },
     { label: "admin / ops: devsecops policy scan", hint: "sec-audit", run: function () { switchPerspective("admin", "sec-audit"); } },
     { label: "admin / ops: incident rca & runbooks", hint: "sec-rca", run: function () { switchPerspective("admin", "sec-rca"); } },
+    { label: "action: diagnose live host crashes", hint: "POST /api/diagnose", run: function () { if (canMutate()) { switchPerspective("admin", "sec-rca"); runDiagnose("live-host"); } else { showToast("viewer role is read-only.", "warn"); } } },
     { label: "admin / ops: iam & rbac", hint: "sec-iam", run: function () { switchPerspective("admin", "sec-iam"); } },
     { label: "admin / ops: platform integrations", hint: "sec-integrations", run: function () { switchPerspective("admin", "sec-integrations"); } },
     { label: "ai & mlops: local llm & ai assistant", hint: "sec-ai-hub", run: function () { switchPerspective("ai", "sec-ai-hub"); } },
     { label: "ai & mlops: mlops tracking", hint: "sec-mlops", run: function () { switchPerspective("ai", "sec-mlops"); } },
     { label: "action: run devsecops policy scan", hint: "POST /api/audit", run: function () { if (canMutate()) { switchPerspective("admin", "sec-audit"); runAudit(); } else { showToast("viewer role is read-only.", "warn"); } } },
     { label: "action: run local mlops benchmark", hint: "POST /api/mlops/benchmark", run: function () { if (canMutate()) { switchPerspective("ai", "sec-mlops"); runBenchmark(); } else { showToast("viewer role is read-only.", "warn"); } } },
-    { label: "action: simulate CrashLoopBackOff rca", hint: "POST /api/diagnose", run: function () { if (canMutate()) { switchPerspective("admin", "sec-rca"); runDiagnose("CrashLoopBackOff"); } else { showToast("viewer role is read-only.", "warn"); } } },
-    { label: "copy cli: ./pocketshift init", hint: "clipboard", run: function () { copyText("./pocketshift init", "copied cli command"); } },
+    { label: "copy cli: ./pocketshift deploy python-fastapi my-api", hint: "clipboard", run: function () { copyText("./pocketshift deploy python-fastapi my-api", "copied cli command"); } },
+    { label: "copy cli: ./pocketshift ps", hint: "clipboard", run: function () { copyText("./pocketshift ps", "copied cli command"); } },
+    { label: "copy cli: ./pocketshift diagnose-live", hint: "clipboard", run: function () { copyText("./pocketshift diagnose-live", "copied cli command"); } },
     { label: "copy cli: ./pocketshift audit", hint: "clipboard", run: function () { copyText("./pocketshift audit", "copied cli command"); } },
     { label: "copy cli: ./pocketshift catalog list", hint: "clipboard", run: function () { copyText("./pocketshift catalog list", "copied cli command"); } },
-    { label: "copy cli: ./pocketshift mlops-demo", hint: "clipboard", run: function () { copyText("./pocketshift mlops-demo", "copied cli command"); } },
-    { label: "copy cli: ./pocketshift status", hint: "clipboard", run: function () { copyText("./pocketshift status", "copied cli command"); } },
   ];
 
   function openCmdPalette() {
@@ -2066,6 +2426,7 @@
     await Promise.allSettled([
       loadOverview(),
       loadSystemInfo(),
+      loadWorkloads(),
       loadCatalog(),
       loadWorkspaceSummary(),
       loadTemplates(),
@@ -2120,10 +2481,49 @@
       localStorage.setItem("pocketshift-quickstart-dismissed", "1");
       $("quickstartBanner").classList.add("hidden");
     });
-    $("qsInspectBtn").addEventListener("click", function () {
-      switchPerspective("dev", "sec-overview");
-      loadWorkspaceSummary();
+    $("openDeployModalBtn").addEventListener("click", function () { openDeployModal(); });
+    $("workloadsDeployTriggerBtn").addEventListener("click", function () { openDeployModal(); });
+    $("qsDeployBtn").addEventListener("click", function () { openDeployModal(); });
+    $("refreshWorkloadsBtn").addEventListener("click", loadWorkloads);
+    $("quickDeployTemplateBtn").addEventListener("click", function () {
+      const appName = ($("scaffoldAppName").value || "").trim() || state.selectedTemplate;
+      deployWorkload(state.selectedTemplate, appName, "");
     });
+    $("workloadGroupFilters").querySelectorAll(".filter-pill").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.workloadGroupFilter = btn.getAttribute("data-wl-group") || "all";
+        $("workloadGroupFilters").querySelectorAll(".filter-pill").forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        renderWorkloads();
+      });
+    });
+
+    // Deploy modal & Logs modal
+    $("closeDeployModalBtn").addEventListener("click", closeDeployModal);
+    $("cancelDeployModalBtn").addEventListener("click", closeDeployModal);
+    $("deployModal").addEventListener("click", function (ev) {
+      if (ev.target === $("deployModal")) closeDeployModal();
+    });
+    $("deployTemplateSelect").addEventListener("change", function (ev) {
+      $("deploySubpathWrap").classList.toggle("hidden", ev.target.value !== "workspace");
+    });
+    $("confirmDeployBtn").addEventListener("click", function () {
+      deployWorkload(
+        $("deployTemplateSelect").value,
+        $("deployNameInput").value,
+        $("deploySubpathInput").value
+      );
+    });
+    $("closeLogsModalBtn").addEventListener("click", closeLogsModal);
+    $("logsModal").addEventListener("click", function (ev) {
+      if (ev.target === $("logsModal")) closeLogsModal();
+    });
+    $("logsModalRefreshBtn").addEventListener("click", refreshLogsModal);
+    $("logsModalTail").addEventListener("change", refreshLogsModal);
+    $("logsModalCopyBtn").addEventListener("click", function () {
+      copyText($("logsModalPre").textContent || "", "copied container logs");
+    });
+
     $("qsAuditBtn").addEventListener("click", function () {
       if (!canMutate()) return;
       switchPerspective("admin", "sec-audit");
@@ -2132,7 +2532,7 @@
     $("qsDemoBtn").addEventListener("click", function () {
       if (!canMutate()) return;
       switchPerspective("admin", "sec-rca");
-      runDiagnose("CrashLoopBackOff");
+      runDiagnose("live-host");
     });
 
     $("scaffoldRunBtn").addEventListener("click", runScaffold);
@@ -2178,6 +2578,23 @@
         loadObservabilityLogs();
       });
     });
+    $("logSourceToggle").querySelectorAll(".filter-pill").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.logSource = btn.getAttribute("data-log-source") || "platform";
+        $("logSourceToggle").querySelectorAll(".filter-pill").forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        const isCtr = state.logSource === "container";
+        $("logContainerSelect").classList.toggle("hidden", !isCtr);
+        if (isCtr && !state.logContainer && $("logContainerSelect").value) {
+          state.logContainer = $("logContainerSelect").value;
+        }
+        loadObservabilityLogs();
+      });
+    });
+    $("logContainerSelect").addEventListener("change", function (ev) {
+      state.logContainer = ev.target.value || "";
+      loadObservabilityLogs();
+    });
     $("logComponentInput").addEventListener("input", function (ev) {
       state.logComponent = ev.target.value || "";
       loadObservabilityLogs();
@@ -2215,6 +2632,10 @@
     });
 
     // RCA
+    $("diagnoseLiveBtn").addEventListener("click", function () {
+      const targetCtr = ($("rcaContainerSelect") && $("rcaContainerSelect").value) || "";
+      runDiagnose("live-host", null, targetCtr);
+    });
     document.querySelectorAll(".scenario-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         runDiagnose(btn.getAttribute("data-scenario"));

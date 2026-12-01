@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>pocketshift v2.0 — local cloud, devops &amp; ai control plane</title>
+  <title>pocketshift v3.0 — real local docker runtime &amp; devops control plane</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
   <link rel="stylesheet" href="/static/console.css" />
 </head>
@@ -40,7 +40,7 @@
         </div>
         <div>
           <h1 class="auth-title" id="authGateTitle">pocketshift control plane</h1>
-          <p class="auth-sub">global iam &amp; rbac sign in &bull; v2.0.0</p>
+          <p class="auth-sub">global iam &amp; rbac sign in &bull; v3.0.0</p>
         </div>
       </div>
 
@@ -84,17 +84,17 @@
         </div>
         <div class="brand-text">
           <div class="brand-name">pocketshift</div>
-          <div class="brand-sub">control plane <span id="versionPill" class="version-tag">v2.0.0</span></div>
+          <div class="brand-sub">control plane <span id="versionPill" class="version-tag">v3.0.0</span></div>
         </div>
       </div>
 
       <div class="sidebar-section">
         <div class="nav-label">developer</div>
-        <button class="nav-item active" data-perspective="dev" data-target="sec-overview" type="button">
-          <span class="nav-dot"></span> overview &amp; topology
+        <button class="nav-item active" data-perspective="dev" data-target="sec-workloads" type="button">
+          <span class="nav-dot"></span> workloads &amp; live runtime
         </button>
-        <button class="nav-item" data-perspective="dev" data-target="sec-workloads" type="button">
-          <span class="nav-dot"></span> workloads &amp; scaffolder
+        <button class="nav-item" data-perspective="dev" data-target="sec-overview" type="button">
+          <span class="nav-dot"></span> overview &amp; topology
         </button>
         <button class="nav-item" data-perspective="dev" data-target="sec-blueprints" type="button">
           <span class="nav-dot"></span> iac &amp; ci/cd blueprints
@@ -192,18 +192,21 @@
           <div class="quickstart-banner" id="quickstartBanner">
             <div class="quickstart-head">
               <div>
-                <span class="eyebrow-tag">workbench control plane</span>
-                <h2 class="quickstart-title">pocketshift v2.0 &mdash; non-destructive local cloud &amp; devops workbench</h2>
+                <span class="eyebrow-tag">real local docker runtime engine</span>
+                <h2 class="quickstart-title">pocketshift v3.0 &mdash; real containers, auto-wired services &amp; live telemetry</h2>
                 <p class="muted" id="stateDetail">inspecting workspace read-only without modifying source files...</p>
               </div>
-              <button class="icon-btn" id="dismissQuickstartBtn" type="button" title="dismiss banner">&times;</button>
+              <div class="row-actions">
+                <button class="btn primary" id="openDeployModalBtn" type="button">+ deploy live workload</button>
+                <button class="icon-btn" id="dismissQuickstartBtn" type="button" title="dismiss banner">&times;</button>
+              </div>
             </div>
             <div class="quickstart-steps">
-              <button class="qs-step" id="qsInspectBtn" type="button">
+              <button class="qs-step" id="qsDeployBtn" type="button">
                 <span class="qs-num">1</span>
                 <span>
-                  <strong>inspect topology &amp; readiness</strong>
-                  <small>review live service wiring &amp; codebase composition</small>
+                  <strong>+ deploy live workload</strong>
+                  <small>build &amp; run a real container from template or workspace</small>
                 </span>
               </button>
               <button class="qs-step" id="qsAuditBtn" type="button">
@@ -216,10 +219,56 @@
               <button class="qs-step" id="qsDemoBtn" type="button">
                 <span class="qs-num">3</span>
                 <span>
-                  <strong>run incident rca drill</strong>
-                  <small>simulate CrashLoopBackOff or benchmark local ai</small>
+                  <strong>diagnose live host crashes</strong>
+                  <small>inspect exited/unhealthy containers &amp; real logs</small>
                 </span>
               </button>
+            </div>
+          </div>
+
+          <!-- workloads & live runtime (primary action surface) -->
+          <div class="panel" id="sec-workloads">
+            <div class="panel-head">
+              <div>
+                <span class="eyebrow-tag">docker runtime engine</span>
+                <h2 class="panel-title">workloads &amp; live runtime</h2>
+                <p class="panel-sub">deploy real running containers from templates or read-only workspace folders with auto-wired env vars, live logs, and lifecycle controls.</p>
+              </div>
+              <div class="row-actions">
+                <span class="pill" id="dockerRuntimeBadge">docker: checking...</span>
+                <button class="btn btn-sm" id="refreshWorkloadsBtn" type="button">refresh containers</button>
+                <button class="btn primary" id="workloadsDeployTriggerBtn" type="button">+ deploy live workload</button>
+              </div>
+            </div>
+
+            <div class="findings-toolbar" style="margin-bottom:12px;">
+              <div class="filter-pills" id="workloadGroupFilters">
+                <button class="filter-pill active" data-wl-group="all" type="button">all containers</button>
+                <button class="filter-pill" data-wl-group="managed" type="button">managed workloads</button>
+                <button class="filter-pill" data-wl-group="catalog" type="button">core &amp; catalog</button>
+                <button class="filter-pill" data-wl-group="host" type="button">host containers</button>
+              </div>
+              <span class="muted tabular" id="workloadsSummaryMeta">loading docker inventory...</span>
+            </div>
+
+            <div class="cards-grid" id="workloadsGrid">
+              <div class="svc-card"><div class="muted">loading live docker containers...</div></div>
+            </div>
+
+            <div class="subpanel" style="margin-top:16px;">
+              <div class="panel-head" style="margin-bottom:10px;">
+                <div>
+                  <div class="subpanel-title" style="margin:0;">quick template launch &amp; non-destructive scaffolder</div>
+                  <p class="muted" style="font-size:0.77rem;">pick a starter stack to deploy immediately as a real container or scaffold starter files into <code>.pocketshift/apps/</code>.</p>
+                </div>
+              </div>
+              <div class="template-cards" id="templateCards"></div>
+              <div class="form-row">
+                <input class="input" id="scaffoldAppName" type="text" placeholder="workload name (e.g. billing-api)" value="demo-api" />
+                <button class="btn primary" id="quickDeployTemplateBtn" type="button">deploy &amp; run container</button>
+                <button class="btn" id="scaffoldRunBtn" type="button">scaffold files only</button>
+              </div>
+              <div class="result-box hidden" id="scaffoldResult"></div>
             </div>
           </div>
 
@@ -312,23 +361,6 @@
                 </div>
               </div>
             </div>
-          </div>
-
-          <!-- workloads & scaffolder -->
-          <div class="panel" id="sec-workloads">
-            <div class="panel-head">
-              <div>
-                <span class="eyebrow-tag">workload provisioning</span>
-                <h2 class="panel-title">workloads &amp; scaffolder</h2>
-                <p class="panel-sub">scaffold non-root starter workloads into <code>.pocketshift/apps/</code> with auto-injected <code>.env.pocketshift</code> wiring.</p>
-              </div>
-            </div>
-            <div class="template-cards" id="templateCards"></div>
-            <div class="form-row">
-              <input class="input" id="scaffoldAppName" type="text" placeholder="workload name (e.g. billing-api)" value="demo-api" />
-              <button class="btn primary" id="scaffoldRunBtn" type="button">scaffold app</button>
-            </div>
-            <div class="result-box hidden" id="scaffoldResult"></div>
           </div>
 
           <!-- iac & ci/cd blueprints -->
@@ -425,14 +457,33 @@
               <div class="chart-card"><div class="muted">loading live metrics...</div></div>
             </div>
 
-            <!-- structured log explorer -->
+            <!-- live docker container cpu & ram metrics -->
             <div class="subpanel" style="margin-bottom:16px;">
               <div class="panel-head" style="margin-bottom:10px;">
                 <div>
-                  <div class="subpanel-title" style="margin:0;">structured log explorer</div>
-                  <p class="muted" style="font-size:0.77rem;">click any log line to inspect structured json details. secrets and bearer tokens are automatically redacted.</p>
+                  <div class="subpanel-title" style="margin:0;">live container cpu &amp; memory telemetry</div>
+                  <p class="muted" style="font-size:0.77rem;">real cgroup cpu % and resident memory (mb) streamed from running docker containers.</p>
+                </div>
+                <span class="pill" id="obsContainersPill">0 running</span>
+              </div>
+              <div class="table-wrap" id="obsContainersWrap">
+                <p class="muted">loading container stats...</p>
+              </div>
+            </div>
+
+            <!-- structured & container log explorer -->
+            <div class="subpanel" style="margin-bottom:16px;">
+              <div class="panel-head" style="margin-bottom:10px;">
+                <div>
+                  <div class="subpanel-title" style="margin:0;">structured &amp; container log explorer</div>
+                  <p class="muted" style="font-size:0.77rem;">switch between platform ring-buffer logs and live container stdout/stderr streams. secrets are automatically redacted.</p>
                 </div>
                 <div class="row-actions">
+                  <div class="filter-pills" id="logSourceToggle">
+                    <button class="filter-pill active" data-log-source="platform" type="button">platform logs</button>
+                    <button class="filter-pill" data-log-source="container" type="button">container logs</button>
+                  </div>
+                  <select class="input input-sm hidden" id="logContainerSelect" aria-label="select container for logs"></select>
                   <span class="pill" id="logCountPill">0 logs</span>
                   <button class="btn btn-sm" id="copyLogsBtn" type="button">copy visible logs</button>
                   <button class="btn btn-sm" id="refreshLogsBtn" type="button">refresh logs</button>
@@ -568,6 +619,10 @@
             </div>
 
             <div class="scenario-row">
+              <button class="btn primary" id="diagnoseLiveBtn" type="button">diagnose live host crashes</button>
+              <select class="input input-sm" id="rcaContainerSelect" aria-label="target container for live rca">
+                <option value="">auto-detect exited / unhealthy container</option>
+              </select>
               <button class="btn scenario-btn" data-scenario="CrashLoopBackOff" type="button">CrashLoopBackOff</button>
               <button class="btn scenario-btn" data-scenario="OOMKilled" type="button">OOMKilled</button>
               <button class="btn scenario-btn" data-scenario="ImagePullBackOff" type="button">ImagePullBackOff</button>
@@ -800,6 +855,68 @@
           </div>
         </section>
       </main>
+    </div>
+  </div>
+
+  <!-- + deploy live workload modal -->
+  <div class="modal-backdrop hidden" id="deployModal" role="dialog" aria-modal="true" aria-labelledby="deployModalTitle">
+    <div class="cmd-modal deploy-modal">
+      <div class="cmd-head">
+        <strong id="deployModalTitle" style="font-size:0.95rem;">deploy live workload container</strong>
+        <button class="icon-btn" id="closeDeployModalBtn" type="button">&times;</button>
+      </div>
+      <div class="deploy-modal-body">
+        <label class="field-label">
+          <span>runtime template or workspace source</span>
+          <select class="input" id="deployTemplateSelect">
+            <option value="python-fastapi">python-fastapi (uvicorn microservice on :8000)</option>
+            <option value="node-express">node-express (express api on :3000)</option>
+            <option value="go-service">go-service (static alpine go http on :8080)</option>
+            <option value="ai-rag-api">ai-rag-api (ollama + mlflow fastapi on :8000)</option>
+            <option value="workspace">workspace (read-only build from /workspace)</option>
+          </select>
+        </label>
+        <label class="field-label">
+          <span>workload name</span>
+          <input class="input" id="deployNameInput" type="text" placeholder="e.g. orders-api" value="live-api" />
+        </label>
+        <label class="field-label hidden" id="deploySubpathWrap">
+          <span>optional workspace subfolder (read-only)</span>
+          <input class="input" id="deploySubpathInput" type="text" placeholder="leave blank for /workspace root" />
+        </label>
+        <div class="muted" style="font-size:0.76rem;">
+          pocketshift builds a non-root container on <code>pocketshift_net</code>, allocates a free host port (<code>8100-8199</code>), and auto-injects active endpoints from <code>.pocketshift/wired.env</code>.
+        </div>
+        <div class="row-actions" style="justify-content:flex-end;margin-top:6px;">
+          <button class="btn" id="cancelDeployModalBtn" type="button">cancel</button>
+          <button class="btn primary" id="confirmDeployBtn" type="button">deploy &amp; run</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- live container logs modal / drawer -->
+  <div class="modal-backdrop hidden" id="logsModal" role="dialog" aria-modal="true" aria-labelledby="logsModalTitle">
+    <div class="cmd-modal logs-modal">
+      <div class="cmd-head">
+        <div>
+          <strong id="logsModalTitle" style="font-size:0.95rem;">container logs</strong>
+          <span class="pill" id="logsModalState" style="margin-left:8px;">running</span>
+        </div>
+        <div class="row-actions">
+          <select class="input input-sm" id="logsModalTail" style="max-width:110px;">
+            <option value="80">tail 80</option>
+            <option value="150" selected>tail 150</option>
+            <option value="300">tail 300</option>
+          </select>
+          <button class="btn btn-sm" id="logsModalRefreshBtn" type="button">refresh</button>
+          <button class="btn btn-sm" id="logsModalCopyBtn" type="button">copy</button>
+          <button class="icon-btn" id="closeLogsModalBtn" type="button">&times;</button>
+        </div>
+      </div>
+      <div class="logs-modal-body">
+        <pre class="log-stream-pre" id="logsModalPre">loading container logs...</pre>
+      </div>
     </div>
   </div>
 

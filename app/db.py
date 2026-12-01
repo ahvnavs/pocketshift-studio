@@ -1,4 +1,4 @@
-"""Lightweight SQLite persistence & PostgreSQL readiness layer for PocketShift v2.0."""
+"""Lightweight SQLite persistence & PostgreSQL readiness layer for PocketShift v3.0."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 MIGRATIONS: list[tuple[int, str, list[str]]] = [
     (
@@ -134,6 +134,33 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
             """,
             "CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)",
             "CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)",
+        ],
+    ),
+    (
+        4,
+        "PocketShift v3.0 real Docker workload persistence (deployed_workloads)",
+        [
+            """
+            CREATE TABLE IF NOT EXISTS deployed_workloads (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                template TEXT NOT NULL,
+                source_type TEXT NOT NULL DEFAULT 'template',
+                source_path TEXT NOT NULL DEFAULT '',
+                image TEXT NOT NULL,
+                container_id TEXT NOT NULL DEFAULT '',
+                container_name TEXT NOT NULL,
+                host_port INTEGER NOT NULL,
+                container_port INTEGER NOT NULL,
+                url TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'running',
+                wired_env_keys_json TEXT NOT NULL DEFAULT '[]',
+                deploy_dir TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_deployed_workloads_updated ON deployed_workloads(updated_at DESC)",
         ],
     ),
 ]
@@ -266,6 +293,7 @@ def get_counts() -> dict[str, int]:
         "ml_runs": 0,
         "users": 0,
         "sessions": 0,
+        "deployed_workloads": 0,
     }
     try:
         with _connect() as conn:
@@ -1007,3 +1035,138 @@ def get_mlops_summary(limit: int = 20) -> dict[str, Any]:
         "experiments": experiments,
         "recent_runs": recent_runs,
     }
+
+
+def _hydrate_workload_row(row: sqlite3.Row) -> dict[str, Any]:
+    try:
+        wired_keys = json.loads(row["wired_env_keys_json"])
+    except json.JSONDecodeError:
+        wired_keys = []
+    return {
+        "id": int(row["id"]),
+        "name": row["name"],
+        "template": row["template"],
+        "source_type": row["source_type"],
+        "source_path": row["source_path"],
+        "image": row["image"],
+        "container_id": row["container_id"],
+        "container_name": row["container_name"],
+        "host_port": int(row["host_port"]),
+        "container_port": int(row["container_port"]),
+        "url": row["url"],
+        "status": row["status"],
+        "wired_env_keys": wired_keys if isinstance(wired_keys, list) else [],
+        "deploy_dir": row["deploy_dir"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def upsert_deployed_workload(
+    *,
+    name: str,
+    template: str,
+    source_type: str,
+    source_path: str,
+    image: str,
+    container_id: str,
+    container_name: str,
+    host_port: int,
+    container_port: int,
+    url: str,
+    status: str = "running",
+    wired_env_keys: list[str] | None = None,
+    deploy_dir: str = "",
+) -> dict[str, Any]:
+    """Insert or update a deployed real Docker workload in SQLite."""
+    init_db()
+    now_iso = utcnow_iso()
+    keys_json = json.dumps(list(wired_env_keys or []))
+    with _connect() as conn:
+        existing = conn.execute(
+            "SELECT id, created_at FROM deployed_workloads WHERE name = ?",
+            (name,),
+        ).fetchone()
+        if existing is None:
+            cur = conn.execute(
+                """
+                INSERT INTO deployed_workloads (
+                    name, template, source_type, source_path, image, container_id,
+                    container_name, host_port, container_port, url, status,
+                    wired_env_keys_json, deploy_dir, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    name, template, source_type, source_path, image, container_id,
+                    container_name, int(host_port), int(container_port), url, status,
+                    keys_json, deploy_dir, now_iso, now_iso,
+                ),
+            )
+            wid = int(cur.lastrowid or 0)
+        else:
+            wid = int(existing["id"])
+            conn.execute(
+                """
+                UPDATE deployed_workloads
+                SET template = ?, source_type = ?, source_path = ?, image = ?,
+                    container_id = ?, container_name = ?, host_port = ?,
+                    container_port = ?, url = ?, status = ?,
+                    wired_env_keys_json = ?, deploy_dir = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    template, source_type, source_path, image,
+                    container_id, container_name, int(host_port),
+                    int(container_port), url, status,
+                    keys_json, deploy_dir, now_iso, wid,
+                ),
+            )
+        conn.commit()
+        row = conn.execute("SELECT * FROM deployed_workloads WHERE id = ?", (wid,)).fetchone()
+        return _hydrate_workload_row(row)
+
+
+def list_deployed_workloads() -> list[dict[str, Any]]:
+    """Return all deployed workloads ordered by most recently updated."""
+    init_db()
+    try:
+        with _connect() as conn:
+            rows = conn.execute("SELECT * FROM deployed_workloads ORDER BY updated_at DESC, id DESC").fetchall()
+            return [_hydrate_workload_row(r) for r in rows]
+    except (OSError, sqlite3.Error):
+        return []
+
+
+def get_deployed_workload(name: str) -> dict[str, Any] | None:
+    """Return a deployed workload by name or container_name."""
+    init_db()
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM deployed_workloads WHERE name = ? OR container_name = ? LIMIT 1",
+            (name, name),
+        ).fetchone()
+        return _hydrate_workload_row(row) if row is not None else None
+
+
+def update_deployed_workload_status(name: str, status: str) -> bool:
+    """Update status timestamp for a deployed workload."""
+    init_db()
+    with _connect() as conn:
+        cur = conn.execute(
+            "UPDATE deployed_workloads SET status = ?, updated_at = ? WHERE name = ? OR container_name = ?",
+            (status, utcnow_iso(), name, name),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+
+
+def delete_deployed_workload(name: str) -> bool:
+    """Remove a deployed workload record from SQLite."""
+    init_db()
+    with _connect() as conn:
+        cur = conn.execute(
+            "DELETE FROM deployed_workloads WHERE name = ? OR container_name = ?",
+            (name, name),
+        )
+        conn.commit()
+        return cur.rowcount > 0

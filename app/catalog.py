@@ -167,19 +167,63 @@ def _probe_incident_lab() -> bool:
 
 
 def get_catalog_status(edition: str | None = None) -> dict[str, Any]:
-    """Return all catalog services annotated with edition lock, pinned tag, and live status."""
+    """Return all catalog services annotated with live Docker container state, RAM, ports, and URL."""
     active_edition = (edition or os.environ.get("POCKETSHIFT_EDITION", "pro")).lower()
     stack_cfg = stack_manager.load_stack_config()
     stack_services = stack_cfg.get("services", {})
     items: list[dict[str, Any]] = []
     running_count = 0
 
+    live_by_service: dict[str, dict[str, Any]] = {}
+    docker_ok = False
+    stats_fn = None
+    try:
+        import docker_engine
+        docker_ok = docker_engine.is_available()
+        if docker_ok:
+            stats_fn = docker_engine.get_container_stats
+            for ctr in docker_engine.list_containers(all=True):
+                svc_key = str((ctr.get("labels") or {}).get("com.docker.compose.service") or "").lower()
+                if svc_key:
+                    live_by_service[svc_key] = ctr
+    except Exception:
+        docker_ok = False
+
     for svc in CATALOG_SERVICES:
         locked = svc["tier"] == "pro" and active_edition == "community"
-        if svc["id"] == "incident-lab":
-            running = _probe_incident_lab()
+        ctr = live_by_service.get(svc["id"])
+        ram_mb = 0.0
+        cpu_percent = 0.0
+
+        host_port = (
+            int(os.environ.get(svc["host_port_env"], svc["default_host_port"]))
+            if svc["host_port_env"]
+            else 0
+        )
+
+        if docker_ok:
+            if ctr is None:
+                container_status = "not_created"
+                running = False
+            elif str(ctr.get("state", "")).lower() == "running":
+                container_status = "running"
+                running = True
+                if ctr.get("host_port"):
+                    host_port = int(ctr["host_port"])
+                if stats_fn is not None:
+                    st = stats_fn(ctr["name"])
+                    ram_mb = float(st.get("memory_mb", 0.0))
+                    cpu_percent = float(st.get("cpu_percent", 0.0))
+            else:
+                container_status = "stopped"
+                running = False
         else:
-            running = _probe_tcp(svc["internal_host"], svc["internal_port"])
+            if svc["id"] == "incident-lab":
+                running = _probe_incident_lab()
+            else:
+                running = _probe_tcp(svc["internal_host"], svc["internal_port"])
+            container_status = "running" if running else "not_created"
+
         if running:
             running_count += 1
 
@@ -190,12 +234,14 @@ def get_catalog_status(edition: str | None = None) -> dict[str, Any]:
             or svc["default_tag"]
         )
         pinned_image = f"{svc['image_repo']}:{pinned_tag}"
+        service_url = stack_manager.get_service_url(svc["id"], host_port) if host_port else None
 
-        host_port = (
-            int(os.environ.get(svc["host_port_env"], svc["default_host_port"]))
-            if svc["host_port_env"]
-            else 0
-        )
+        if container_status == "running":
+            status_label = f"running ({ram_mb:.1f} MB RAM)" if ram_mb > 0 else "running"
+        elif container_status == "stopped":
+            status_label = "stopped (0 MB RAM)"
+        else:
+            status_label = "not created (0 MB RAM)"
 
         items.append(
             {
@@ -204,8 +250,13 @@ def get_catalog_status(edition: str | None = None) -> dict[str, Any]:
                 "image": pinned_image,
                 "enabled_in_stack": bool(stack_entry.get("enabled", False)),
                 "host_port": host_port,
+                "url": service_url,
                 "locked": locked,
-                "status": "running" if running else "idle (0 MB RAM)",
+                "container_status": container_status,
+                "container_name": ctr.get("name") if ctr else None,
+                "ram_mb": ram_mb,
+                "cpu_percent": cpu_percent,
+                "status": status_label,
                 "running": running,
                 "upgrade_cta": "Unlock Pro ($24)" if locked else None,
             }

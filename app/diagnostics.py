@@ -1,10 +1,18 @@
-"""Deterministic Kubernetes/Docker/Cloud/AI RCA + optional local Ollama enrichment."""
+"""Deterministic Kubernetes/Docker/Cloud/AI RCA + live Docker host crash inspection + Ollama."""
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 from typing import Any
-import httpx
+import urllib.error
+import urllib.request
+
+try:
+    import httpx
+except ImportError:  # pragma: no cover - stdlib fallback when httpx is absent
+    httpx = None  # type: ignore[assignment]
 
 
 SCENARIO_PLAYBOOKS: dict[str, dict[str, Any]] = {
@@ -166,25 +174,263 @@ async def _try_ollama_enrichment(scenario: str, logs: str, root_cause: str) -> t
         f"In 3 concise bullet points, explain how to prevent {scenario} ({root_cause}). "
         f"Log snippet: {logs[:400]}"
     )
-    try:
-        async with httpx.AsyncClient(timeout=2.0) as client:
-            resp = await client.post(
-                f"{ollama_url.rstrip('/')}/api/generate",
-                json={"model": model, "prompt": prompt, "stream": False},
-            )
-            if resp.status_code == 200:
-                text = resp.json().get("response", "").strip()
-                if text:
-                    return True, text
-    except Exception:
-        pass
-    return False, None
+    if httpx is not None:
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                resp = await client.post(
+                    f"{ollama_url.rstrip('/')}/api/generate",
+                    json={"model": model, "prompt": prompt, "stream": False},
+                )
+                if resp.status_code == 200:
+                    text = resp.json().get("response", "").strip()
+                    if text:
+                        return True, text
+        except Exception:
+            pass
+        return False, None
+
+    def _urllib_call() -> tuple[bool, str | None]:
+        req = urllib.request.Request(
+            f"{ollama_url.rstrip('/')}/api/generate",
+            data=json.dumps({"model": model, "prompt": prompt, "stream": False}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=2.0) as resp:
+                if resp.status == 200:
+                    text = json.loads(resp.read().decode("utf-8")).get("response", "").strip()
+                    if text:
+                        return True, text
+        except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError):
+            pass
+        return False, None
+
+    return await asyncio.to_thread(_urllib_call)
 
 
-async def diagnose_incident(scenario: str | None = None, logs: str | None = None) -> dict[str, Any]:
-    """Run deterministic RCA (plus optional Ollama enrichment if reachable)."""
+def _classify_inspected_container(
+    name: str,
+    info: dict[str, Any],
+    log_text: str,
+) -> tuple[str, dict[str, Any]]:
+    """Derive scenario and enriched RCA playbook from real Docker inspect + logs."""
+    state = info.get("State") or {}
+    exit_code = int(state.get("ExitCode") or 0)
+    oom_killed = bool(state.get("OOMKilled", False))
+    err_msg = str(state.get("Error") or "").strip()
+    status_str = str(state.get("Status") or "unknown").lower()
+    health_status = str(((state.get("Health") or {}).get("Status")) or "").lower()
+    restart_count = int(info.get("RestartCount") or 0)
+
+    if oom_killed or exit_code == 137:
+        inferred = "OOMKilled"
+    else:
+        inferred = _infer_scenario_from_logs(f"{err_msg}\n{log_text}")
+        if inferred == "CustomLogAnalysis":
+            if health_status == "unhealthy":
+                inferred = "BadRoute"
+            elif exit_code != 0 or status_str == "restarting":
+                inferred = "CrashLoopBackOff"
+
+    base = SCENARIO_PLAYBOOKS.get(inferred, {
+        "severity": "HIGH" if (exit_code != 0 or oom_killed or health_status == "unhealthy") else "MEDIUM",
+        "root_cause": (
+            f"Container '{name}' is in state '{status_str}' (ExitCode={exit_code}, OOMKilled={oom_killed})."
+        ),
+        "beginner_guide": (
+            f"Container '{name}' stopped or failed healthchecks. Inspect the last 80 log lines below "
+            "and check environment variables, ports, or memory limits."
+        ),
+        "engineer_commands": [],
+        "checklist": [
+            f"Review logs for '{name}' around exit code {exit_code}.",
+            "Verify required wired env vars in .pocketshift/wired.env.",
+            "Restart or redeploy after fixing configuration.",
+        ],
+    })
+
+    detail_prefix = (
+        f"Container '{name}' (state={status_str}, exit_code={exit_code}, "
+        f"oom_killed={oom_killed}, restarts={restart_count}"
+        + (f", health={health_status}" if health_status else "")
+        + (f", error={err_msg}" if err_msg else "")
+        + ")"
+    )
+    enriched = {
+        "severity": "HIGH" if (oom_killed or exit_code != 0 or health_status == "unhealthy") else base["severity"],
+        "root_cause": f"{detail_prefix}: {base['root_cause']}",
+        "beginner_guide": f"{detail_prefix}. {base['beginner_guide']}",
+        "engineer_commands": [
+            f"./pocketshift logs {name} 80",
+            f"docker inspect {name} --format '{{{{.State.Status}}}} exit={{{{.State.ExitCode}}}} oom={{{{.State.OOMKilled}}}}'",
+            f"docker logs --tail 80 {name}",
+            *base.get("engineer_commands", [])[:2],
+        ],
+        "checklist": list(base.get("checklist", [])),
+    }
+    return f"live-host:{name} ({inferred})", enriched
+
+
+def _inspect_live_host_containers(container_name: str | None = None) -> dict[str, Any]:
+    """Inspect real exited, unhealthy, or restarting Docker containers (or a named container)."""
+    import docker_engine
+
+    if not docker_engine.is_available():
+        return {
+            "available": False,
+            "inspected": [],
+            "target": None,
+            "logs_excerpt": "",
+        }
+
+    containers = docker_engine.list_containers(all=True)
+    candidates: list[dict[str, Any]] = []
+    if container_name:
+        ref = docker_engine.resolve_container_ref(container_name)
+        for c in containers:
+            if c["name"] == ref or c["id"] == container_name or c["service_name"] == container_name:
+                candidates.append(c)
+                break
+    else:
+        for c in containers:
+            st = str(c.get("state", "")).lower()
+            status_txt = str(c.get("status", "")).lower()
+            if st in {"exited", "restarting", "dead"} or "unhealthy" in status_txt:
+                candidates.append(c)
+
+    inspected: list[dict[str, Any]] = []
+    target_detail: tuple[str, dict[str, Any], str] | None = None
+
+    for c in candidates[:6]:
+        info = docker_engine.inspect_container(c["name"])
+        if not info:
+            continue
+        state = info.get("State") or {}
+        exit_code = int(state.get("ExitCode") or 0)
+        oom_killed = bool(state.get("OOMKilled", False))
+        err_msg = str(state.get("Error") or "").strip()
+        health_status = str(((state.get("Health") or {}).get("Status")) or "").lower()
+        try:
+            logs_res = docker_engine.get_container_logs(c["name"], tail=80)
+            log_text = logs_res.get("text", "")
+        except Exception:
+            log_text = ""
+
+        inspected.append(
+            {
+                "id": c["id"],
+                "name": c["name"],
+                "image": c["image"],
+                "state": c["state"],
+                "status": c["status"],
+                "exit_code": exit_code,
+                "oom_killed": oom_killed,
+                "error": err_msg,
+                "health": health_status or None,
+                "restart_count": int(info.get("RestartCount") or 0),
+                "log_lines": len(log_text.splitlines()) if log_text else 0,
+            }
+        )
+        # Prefer failing / OOM / unhealthy / restarting container over clean exit 0
+        is_failure = oom_killed or exit_code != 0 or c["state"] in {"restarting", "dead"} or health_status == "unhealthy"
+        if target_detail is None or (is_failure and not (target_detail[1].get("State") or {}).get("OOMKilled")):
+            if is_failure or target_detail is None:
+                target_detail = (c["name"], info, log_text)
+
+    return {
+        "available": True,
+        "total_containers": len(containers),
+        "inspected": inspected,
+        "target": target_detail,
+    }
+
+
+async def diagnose_incident(
+    scenario: str | None = None,
+    logs: str | None = None,
+    container_name: str | None = None,
+) -> dict[str, Any]:
+    """Run deterministic RCA, live Docker host crash inspection, and optional Ollama enrichment."""
     raw_logs = (logs or "").strip()
     chosen = (scenario or "").strip()
+    target_container = (container_name or "").strip() or None
+
+    if chosen.lower() == "live-host" or target_container is not None:
+        live = await asyncio.to_thread(_inspect_live_host_containers, target_container)
+        if not live["available"]:
+            pb = {
+                "severity": "MEDIUM",
+                "root_cause": "Docker Engine socket is not reachable from the control plane, so live host containers could not be inspected.",
+                "beginner_guide": "Verify Docker Desktop or the Docker daemon is running and /var/run/docker.sock is mounted into control-plane.",
+                "engineer_commands": ["./pocketshift doctor", "docker ps -a", "ls -la /var/run/docker.sock"],
+                "checklist": [
+                    "Start Docker daemon on the host.",
+                    "Confirm docker-compose.yml mounts /var/run/docker.sock:/var/run/docker.sock.",
+                ],
+            }
+            ai_used, ai_summary = await _try_ollama_enrichment("live-host", raw_logs, pb["root_cause"])
+            return {
+                "scenario": "live-host (daemon-unreachable)",
+                "severity": pb["severity"],
+                "root_cause": pb["root_cause"],
+                "beginner_guide": pb["beginner_guide"],
+                "engineer_commands": pb["engineer_commands"],
+                "checklist": pb["checklist"],
+                "ollama_used": ai_used,
+                "ollama_summary": ai_summary or "Docker socket unreachable; deterministic guidance returned.",
+                "markdown_runbook": _build_runbook("live-host", pb, ai_summary),
+                "inspected_containers": [],
+                "live_logs_excerpt": None,
+            }
+
+        if live["target"] is None:
+            pb = {
+                "severity": "LOW",
+                "root_cause": f"Inspected {live.get('total_containers', 0)} host container(s): no exited, restarting, or unhealthy containers detected.",
+                "beginner_guide": "All inspected Docker containers on this host appear healthy. Pass a specific container name or paste custom logs to analyze a particular service.",
+                "engineer_commands": ["./pocketshift ps", "docker ps -a", "./pocketshift logs control-plane 80"],
+                "checklist": [
+                    "Run `./pocketshift ps` to inspect live CPU, RAM, and port mappings.",
+                    "Use `./pocketshift logs <container>` to inspect individual container output.",
+                ],
+            }
+            ai_used, ai_summary = await _try_ollama_enrichment("live-host-healthy", "", pb["root_cause"])
+            return {
+                "scenario": "live-host (healthy)",
+                "severity": pb["severity"],
+                "root_cause": pb["root_cause"],
+                "beginner_guide": pb["beginner_guide"],
+                "engineer_commands": pb["engineer_commands"],
+                "checklist": pb["checklist"],
+                "ollama_used": ai_used,
+                "ollama_summary": ai_summary or "All host containers look healthy.",
+                "markdown_runbook": _build_runbook("live-host (healthy)", pb, ai_summary),
+                "inspected_containers": live["inspected"],
+                "live_logs_excerpt": None,
+            }
+
+        cname, cinfo, clog_text = live["target"]
+        live_scenario, pb = _classify_inspected_container(cname, cinfo, clog_text)
+        excerpt = "\n".join(clog_text.splitlines()[-40:]) if clog_text else ""
+        ai_used, ai_summary = await _try_ollama_enrichment(live_scenario, excerpt or raw_logs, pb["root_cause"])
+        runbook = _build_runbook(live_scenario, pb, ai_summary)
+        if excerpt:
+            runbook += f"\n## Live Container Log Tail ({cname})\n```text\n{excerpt}\n```\n"
+        return {
+            "scenario": live_scenario,
+            "severity": pb["severity"],
+            "root_cause": pb["root_cause"],
+            "beginner_guide": pb["beginner_guide"],
+            "engineer_commands": pb["engineer_commands"],
+            "checklist": pb["checklist"],
+            "ollama_used": ai_used,
+            "ollama_summary": ai_summary or "Deterministic live container RCA completed.",
+            "markdown_runbook": runbook,
+            "inspected_containers": live["inspected"],
+            "live_logs_excerpt": excerpt or None,
+        }
+
     if not chosen and raw_logs:
         chosen = _infer_scenario_from_logs(raw_logs)
     elif not chosen:
@@ -231,4 +477,6 @@ async def diagnose_incident(scenario: str | None = None, logs: str | None = None
         "ollama_used": ollama_used,
         "ollama_summary": ollama_summary or "Deterministic RCA engine active (install optional 'ollama-ai' catalog profile for local LLM enrichment).",
         "markdown_runbook": markdown_runbook,
+        "inspected_containers": [],
+        "live_logs_excerpt": None,
     }

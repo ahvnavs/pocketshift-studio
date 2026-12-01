@@ -1,4 +1,4 @@
-"""PocketShift v2.0.0 FastAPI Control Plane."""
+"""PocketShift v3.0.0 FastAPI Control Plane & Real Local Docker Runtime Engine."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import platform
 import time
-from typing import Any, AsyncIterator, Literal
+from typing import Any, AsyncIterator, Literal, NoReturn
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -24,13 +24,15 @@ import catalog
 import cloud_lab
 import db
 import diagnostics
+import docker_engine
 import models
 import scaffolder
+import stack_manager
 import telemetry
 import workspace
 
 
-VERSION = "2.0.0"
+VERSION = "3.0.0"
 APP_DIR = Path(__file__).resolve().parent
 CONSOLE_PATH = APP_DIR / "console.html"
 STATIC_DIR = APP_DIR / "static"
@@ -63,12 +65,13 @@ def _ensure_branding_asset() -> None:
 
 OPENAPI_TAGS = [
     {"name": "System", "description": "Control Plane health, Prometheus /metrics, runtime metadata, and workspace inspection."},
+    {"name": "Workloads", "description": "Real Docker container runtime inventory, 1-click workload deployment, lifecycle actions, and live logs."},
     {"name": "IAM & RBAC", "description": "Global authentication, session lifecycle, and RBAC user administration (cluster-admin, developer, viewer)."},
-    {"name": "Observability", "description": "Real-time Prometheus time-series metrics, structured platform logs, and service auto-integration topology."},
+    {"name": "Observability", "description": "Real-time Prometheus time-series metrics, structured & container logs, and service auto-integration topology."},
     {"name": "Topology", "description": "Live Control Plane, Workloads, and Service Catalog topology graph."},
-    {"name": "Catalog", "description": "On-demand zero-idle-RAM Service Catalog."},
+    {"name": "Catalog", "description": "On-demand zero-idle-RAM Service Catalog with real Docker container lifecycle & auto-wiring."},
     {"name": "Audit", "description": "Read-only DevSecOps Policy Scan across containers, Kubernetes, Terraform, and CI/CD."},
-    {"name": "Diagnostics", "description": "Incident RCA & Runbooks with optional local Ollama enrichment."},
+    {"name": "Diagnostics", "description": "Incident RCA & Runbooks with real host container crash inspection and optional Ollama enrichment."},
     {"name": "DevOps", "description": "Workload scaffolding and hardened IaC & CI/CD Blueprints."},
     {"name": "CloudLab", "description": "Cloud Emulation (AWS LocalStack / Azure Azurite) and data service probes."},
     {"name": "AI", "description": "Offline-first AI assistant, local Ollama runtime status, and optional BYOK detection."},
@@ -124,6 +127,7 @@ def _runtime_metadata() -> dict[str, Any]:
         "containerized": Path("/.dockerenv").exists() or Path("/state").exists(),
         "host_os": os.environ.get("POCKETSHIFT_HOST_OS", platform.system().lower()),
         "container_engine": os.environ.get("POCKETSHIFT_CONTAINER_ENGINE", "docker"),
+        "docker_available": docker_engine.is_available(),
     }
 
 
@@ -173,18 +177,28 @@ async def http_exception_handler(_request: Request, exc: StarletteHTTPException)
         403: "FORBIDDEN",
         404: "NOT_FOUND",
         405: "METHOD_NOT_ALLOWED",
+        409: "CONFLICT",
         422: "VALIDATION_ERROR",
+        500: "INTERNAL_ERROR",
+        502: "BAD_GATEWAY",
+        503: "SERVICE_UNAVAILABLE",
+        504: "GATEWAY_TIMEOUT",
     }
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={
-            "error": {
-                "code": code_map.get(exc.status_code, f"HTTP_{exc.status_code}"),
-                "message": str(exc.detail),
-                "status": exc.status_code,
-            }
-        },
-    )
+    detail_code = code_map.get(exc.status_code, f"HTTP_{exc.status_code}")
+    detail_message = str(exc.detail)
+    detail_extra: Any | None = None
+    if isinstance(exc.detail, dict):
+        detail_code = str(exc.detail.get("code") or detail_code)
+        detail_message = str(exc.detail.get("message") or detail_message)
+        detail_extra = exc.detail.get("details")
+    error_body: dict[str, Any] = {
+        "code": detail_code,
+        "message": detail_message,
+        "status": exc.status_code,
+    }
+    if detail_extra is not None:
+        error_body["details"] = detail_extra
+    return JSONResponse(status_code=exc.status_code, content={"error": error_body})
 
 
 @app.exception_handler(RequestValidationError)
@@ -311,6 +325,16 @@ async def metrics() -> PlainTextResponse:
 
     audit_score = latest_audit["score"] if latest_audit is not None else _METRICS_STATE["last_audit_score"]
     summary = latest_audit["summary"] if latest_audit is not None else _METRICS_STATE["last_audit_summary"]
+    deployed = db.list_deployed_workloads()
+    running_containers = 0
+    running_workloads = 0
+    if docker_engine.is_available():
+        try:
+            ctrs = docker_engine.list_containers(all=False)
+            running_containers = len(ctrs)
+            running_workloads = sum(1 for c in ctrs if c.get("managed_workload"))
+        except docker_engine.DockerEngineError:
+            pass
 
     lines = [
         "# HELP pocketshift_up Control plane health status (1 = up).",
@@ -328,6 +352,15 @@ async def metrics() -> PlainTextResponse:
         "# HELP pocketshift_catalog_services_running Active on-demand catalog services.",
         "# TYPE pocketshift_catalog_services_running gauge",
         f"pocketshift_catalog_services_running {cat['running_count']}",
+        "# HELP pocketshift_workloads_deployed_total Workloads persisted in deployed_workloads table.",
+        "# TYPE pocketshift_workloads_deployed_total gauge",
+        f"pocketshift_workloads_deployed_total {len(deployed)}",
+        "# HELP pocketshift_workloads_running Active running PocketShift-deployed workload containers.",
+        "# TYPE pocketshift_workloads_running gauge",
+        f"pocketshift_workloads_running {running_workloads}",
+        "# HELP pocketshift_docker_containers_running Total running Docker containers visible to control plane.",
+        "# TYPE pocketshift_docker_containers_running gauge",
+        f"pocketshift_docker_containers_running {running_containers}",
         "# HELP pocketshift_apps_registered_total Apps registered in .pocketshift/apps.json.",
         "# TYPE pocketshift_apps_registered_total gauge",
         f"pocketshift_apps_registered_total {len(apps)}",
@@ -475,6 +508,22 @@ async def api_topology() -> dict[str, Any]:
         )
         edges.append({"from": "control-plane", "to": app_id, "label": "monitors"})
 
+    for wl in db.list_deployed_workloads():
+        wl_id = f"workload:{wl['name']}"
+        nodes.append(
+            {
+                "id": wl_id,
+                "label": wl["name"],
+                "group": "app",
+                "status": wl.get("status", "running"),
+                "ram_cap": "256m",
+                "port": wl.get("host_port"),
+                "stack": wl.get("template", ""),
+                "url": wl.get("url"),
+            }
+        )
+        edges.append({"from": "control-plane", "to": wl_id, "label": "manages"})
+
     for svc in cat["services"]:
         nodes.append(
             {
@@ -597,8 +646,17 @@ async def api_observability_logs(
     component: str = Query(default=""),
     q: str = Query(default=""),
     limit: int = Query(default=100, ge=1, le=500),
+    source: Literal["platform", "container"] = Query(default="platform"),
+    container: str = Query(default=""),
 ) -> dict[str, Any]:
-    return telemetry.query_logs(level=level, component=component, q=q, limit=limit)
+    return telemetry.query_logs(
+        level=level,
+        component=component,
+        q=q,
+        limit=limit,
+        source=source,
+        container=container,
+    )
 
 
 @app.get("/api/integrations", response_model=models.IntegrationsResponse, tags=["Observability"])
@@ -609,6 +667,200 @@ async def api_integrations() -> dict[str, Any]:
 @app.get("/api/catalog", response_model=models.CatalogResponse, tags=["Catalog"])
 async def api_catalog() -> dict[str, Any]:
     return catalog.get_catalog_status(_edition())
+
+
+def _raise_docker_http_error(exc: docker_engine.DockerEngineError) -> NoReturn:
+    detail: Any = str(exc)
+    if exc.code or exc.details:
+        detail = {
+            "code": exc.code or f"HTTP_{exc.status_code}",
+            "message": str(exc),
+            "details": exc.details,
+        }
+    raise HTTPException(status_code=exc.status_code, detail=detail) from exc
+
+
+@app.post("/api/catalog/{service_id}/install", response_model=models.CatalogActionResponse, tags=["Catalog"])
+async def api_catalog_install(service_id: str) -> dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(stack_manager.install_service, service_id)
+        telemetry.emit_log("INFO", "catalog", f"Installed backing service '{res['service']}' ({res.get('container_name')})")
+        return res
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except docker_engine.DockerEngineError as exc:
+        _raise_docker_http_error(exc)
+
+
+@app.post("/api/catalog/{service_id}/remove", response_model=models.CatalogActionResponse, tags=["Catalog"])
+async def api_catalog_remove(service_id: str) -> dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(stack_manager.remove_service, service_id)
+        telemetry.emit_log("INFO", "catalog", f"Removed backing service '{res['service']}'")
+        return res
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except docker_engine.DockerEngineError as exc:
+        _raise_docker_http_error(exc)
+
+
+def _build_workloads_inventory() -> dict[str, Any]:
+    unavailable_reason = docker_engine.get_unavailable_reason()
+    if unavailable_reason is not None:
+        return {
+            "docker_available": False,
+            "error": unavailable_reason,
+            "total": 0,
+            "running_count": 0,
+            "managed_workloads": [],
+            "catalog_services": [],
+            "host_containers": [],
+            "networks": [],
+            "volumes": [],
+        }
+
+    containers = docker_engine.list_containers(all=True)
+    db_workloads = {w["name"]: w for w in db.list_deployed_workloads()}
+    catalog_ids = {c["profile"] for c in stack_manager.STACK_COMPONENTS}
+
+    managed_workloads: list[dict[str, Any]] = []
+    catalog_services: list[dict[str, Any]] = []
+    host_containers: list[dict[str, Any]] = []
+    running_count = 0
+
+    for ctr in containers:
+        is_running = ctr.get("state") == "running"
+        if is_running:
+            running_count += 1
+        stats = docker_engine.get_container_stats(ctr["name"]) if is_running else {
+            "cpu_percent": 0.0,
+            "memory_mb": 0.0,
+            "memory_limit_mb": 0.0,
+            "memory_percent": 0.0,
+        }
+        enriched = {
+            **ctr,
+            "cpu_percent": stats.get("cpu_percent", 0.0),
+            "memory_mb": stats.get("memory_mb", 0.0),
+            "memory_limit_mb": stats.get("memory_limit_mb", 0.0),
+            "memory_percent": stats.get("memory_percent", 0.0),
+        }
+        labels = ctr.get("labels") or {}
+        comp_service = str(labels.get("com.docker.compose.service") or "")
+        if ctr.get("managed_workload"):
+            wname = str(labels.get("pocketshift.workload_name") or ctr.get("service_name") or ctr["name"])
+            rec = db_workloads.get(wname) or {}
+            enriched["workload_name"] = wname
+            enriched["template"] = labels.get("pocketshift.template") or rec.get("template", "custom")
+            enriched["wired_env_keys"] = rec.get("wired_env_keys", [])
+            if not enriched.get("url") and rec.get("url"):
+                enriched["url"] = rec["url"]
+            managed_workloads.append(enriched)
+        elif comp_service in catalog_ids or (ctr.get("is_pocketshift") and comp_service in {"control-plane", "prometheus", "grafana"}):
+            catalog_services.append(enriched)
+        else:
+            host_containers.append(enriched)
+
+    networks = docker_engine.list_networks()
+    volumes = docker_engine.list_volumes()
+    return {
+        "docker_available": True,
+        "error": None,
+        "total": len(containers),
+        "running_count": running_count,
+        "managed_workloads": managed_workloads,
+        "catalog_services": catalog_services,
+        "host_containers": host_containers,
+        "networks": networks,
+        "volumes": volumes,
+    }
+
+
+@app.get("/api/workloads", response_model=models.WorkloadsListResponse, tags=["Workloads"])
+async def api_workloads_list() -> dict[str, Any]:
+    try:
+        return await asyncio.to_thread(_build_workloads_inventory)
+    except docker_engine.DockerEngineError as exc:
+        _raise_docker_http_error(exc)
+
+
+@app.post("/api/workloads/deploy", response_model=models.WorkloadDeployResponse, tags=["Workloads"])
+async def api_workloads_deploy(req: models.WorkloadDeployRequest) -> dict[str, Any]:
+    try:
+        return await asyncio.to_thread(
+            docker_engine.deploy_workload,
+            req.template,
+            name=req.name,
+            subpath=req.subpath,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except docker_engine.DockerEngineError as exc:
+        telemetry.emit_log(
+            "ERROR",
+            "workloads",
+            f"Workload deploy failed (template={req.template}, name={req.name or 'auto'}): {exc}",
+            details=json.dumps(exc.details) if exc.details else None,
+        )
+        _raise_docker_http_error(exc)
+
+
+@app.post("/api/workloads/{name}/restart", response_model=models.WorkloadActionResponse, tags=["Workloads"])
+async def api_workloads_restart(name: str) -> dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(docker_engine.restart_container, name)
+        telemetry.emit_log("INFO", "workloads", f"Restarted container '{res['container']}'")
+        db.record_event(category="new-app", level="info", title=f"Restarted container '{res['container']}'", details="action=restart")
+        return res
+    except docker_engine.DockerEngineError as exc:
+        _raise_docker_http_error(exc)
+
+
+@app.post("/api/workloads/{name}/stop", response_model=models.WorkloadActionResponse, tags=["Workloads"])
+async def api_workloads_stop(name: str) -> dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(docker_engine.stop_container, name)
+        telemetry.emit_log("INFO", "workloads", f"Stopped container '{res['container']}'")
+        db.record_event(category="new-app", level="info", title=f"Stopped container '{res['container']}'", details="action=stop")
+        return res
+    except docker_engine.DockerEngineError as exc:
+        _raise_docker_http_error(exc)
+
+
+@app.post("/api/workloads/{name}/start", response_model=models.WorkloadActionResponse, tags=["Workloads"])
+async def api_workloads_start(name: str) -> dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(docker_engine.start_container, name)
+        telemetry.emit_log("INFO", "workloads", f"Started container '{res['container']}'")
+        db.record_event(category="new-app", level="info", title=f"Started container '{res['container']}'", details="action=start")
+        return res
+    except docker_engine.DockerEngineError as exc:
+        _raise_docker_http_error(exc)
+
+
+@app.delete("/api/workloads/{name}", response_model=models.WorkloadActionResponse, tags=["Workloads"])
+async def api_workloads_delete(name: str) -> dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(docker_engine.remove_container, name, force=True)
+        telemetry.emit_log("INFO", "workloads", f"Removed container '{res['container']}'")
+        db.record_event(category="new-app", level="info", title=f"Removed container '{res['container']}'", details="action=delete")
+        return res
+    except docker_engine.DockerEngineError as exc:
+        _raise_docker_http_error(exc)
+
+
+@app.get("/api/workloads/{name}/logs", response_model=models.WorkloadLogsResponse, tags=["Workloads"])
+async def api_workloads_logs(
+    name: str,
+    tail: int = Query(default=150, ge=1, le=1000),
+    since: str | None = Query(default=None),
+) -> dict[str, Any]:
+    try:
+        return await asyncio.to_thread(docker_engine.get_container_logs, name, tail=tail, since=since)
+    except docker_engine.DockerEngineError as exc:
+        _raise_docker_http_error(exc)
 
 
 def _run_and_persist_audit() -> dict[str, Any]:
@@ -644,10 +896,17 @@ async def api_audit_post() -> dict[str, Any]:
 @app.post("/api/diagnose", response_model=models.DiagnoseResponse, tags=["Diagnostics"])
 async def api_diagnose(req: models.DiagnoseRequest) -> dict[str, Any]:
     _METRICS_STATE["diagnose_requests_total"] += 1
-    result = await diagnostics.diagnose_incident(scenario=req.scenario, logs=req.logs)
+    result = await diagnostics.diagnose_incident(
+        scenario=req.scenario,
+        logs=req.logs,
+        container_name=req.container_name,
+    )
     has_scenario = bool((req.scenario or "").strip())
     has_logs = bool((req.logs or "").strip())
-    if has_scenario and has_logs:
+    has_container = bool((req.container_name or "").strip())
+    if has_container or (req.scenario or "").strip().lower() == "live-host":
+        source = "live-host"
+    elif has_scenario and has_logs:
         source = "scenario+logs"
     elif has_logs:
         source = "logs"

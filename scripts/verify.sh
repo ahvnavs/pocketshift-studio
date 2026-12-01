@@ -51,7 +51,7 @@ load_runtime_env() {
   fi
 }
 
-echo "=== PocketShift v2.0.0 Verification Suite ==="
+echo "=== PocketShift v3.0.0 Verification Suite ==="
 
 echo "[1/7] Checking Bash syntax..."
 bash -n pocketshift scripts/release.sh scripts/verify.sh
@@ -129,6 +129,7 @@ for fpath in frontend_files:
 
 for rel in [
     "pocketshift",
+    "docker-compose.yml",
     "app/main.py",
     "app/db.py",
     "app/auth.py",
@@ -142,10 +143,14 @@ for rel in [
     "app/scaffolder.py",
     "app/cloud_lab.py",
     "app/ai_hub.py",
+    "app/docker_engine.py",
     "scripts/release.sh",
 ]:
     content = (root / rel).read_text(encoding="utf-8")
     assert "TODO" not in content and "FIXME" not in content, f"Found TODO/FIXME in {rel}"
+
+compose_txt = (root / "docker-compose.yml").read_text(encoding="utf-8")
+assert "/var/run/docker.sock:/var/run/docker.sock" in compose_txt, "docker-compose.yml must mount /var/run/docker.sock into control-plane"
 
 index_html = (root / "site" / "index.html").read_text(encoding="utf-8")
 for token in ["{{GUMROAD_PRO_URL}}", "{{GUMROAD_TEAM_URL}}", "{{GITHUB_COMMUNITY_URL}}", "{{DOCKERHUB_URL}}"]:
@@ -176,7 +181,7 @@ else
   echo "  [INFO] node not installed; static JS asset check passed"
 fi
 
-echo "[5/7] Checking SQLite v3 schema, Init/Wiring, Auth/RBAC, Telemetry, Scaffolder, Auditor & AI Hub..."
+echo "[5/7] Checking SQLite v4 schema, Docker Engine unit tests, Init/Wiring, Auth/RBAC, Telemetry, Diagnostics, Catalog & AI Hub..."
 ./pocketshift init --defaults >/dev/null
 python3 - "$ROOT_DIR" <<'PY'
 import json, os, stat
@@ -227,8 +232,11 @@ sys.path.insert(0, str(root / "app"))
 import ai_hub
 import auditor
 import auth
+import catalog
 import cloud_lab
 import db
+import diagnostics
+import docker_engine
 import scaffolder
 import stack_manager
 import telemetry
@@ -248,7 +256,158 @@ with tempfile.TemporaryDirectory() as tmp:
     assert db.init_db(), "db.init_db() failed"
     status = db.get_db_status()
     assert status["healthy"] is True and status["backend"] == "sqlite"
-    assert status["schema_version"] == 3, f"Expected schema_version 3, got {status['schema_version']}"
+    assert status["schema_version"] == 4, f"Expected schema_version 4, got {status['schema_version']}"
+
+    # SQLite v4 deployed_workloads CRUD tests
+    wl_rec = db.upsert_deployed_workload(
+        name="unit-api",
+        template="python-fastapi",
+        source_type="template",
+        source_path=tmp,
+        image="pocketshift-app-unit-api:v3",
+        container_id="abc123def456",
+        container_name="pocketshift-app-unit-api",
+        host_port=8105,
+        container_port=8000,
+        url="http://localhost:8105",
+        status="running",
+        wired_env_keys=["DATABASE_URL", "REDIS_URL"],
+        deploy_dir=tmp,
+    )
+    assert wl_rec["name"] == "unit-api" and wl_rec["host_port"] == 8105
+    assert len(db.list_deployed_workloads()) == 1
+    assert db.update_deployed_workload_status("unit-api", "exited") is True
+    assert db.get_deployed_workload("unit-api")["status"] == "exited"
+    assert db.delete_deployed_workload("unit-api") is True
+    assert len(db.list_deployed_workloads()) == 0
+
+    # docker_engine.py unit tests (multiplexed logs, cgroup stats, template rendering, tar context, port allocation)
+    msg1 = b"2026-12-01T00:00:01Z INFO server started Bearer secret_abc_123\n"
+    msg2 = b"2026-12-01T00:00:02Z ERROR db failed password=hunter2\n"
+    mux = (
+        bytes([1, 0, 0, 0]) + len(msg1).to_bytes(4, "big") + msg1
+        + bytes([2, 0, 0, 0]) + len(msg2).to_bytes(4, "big") + msg2
+    )
+    demuxed = docker_engine.demultiplex_docker_logs(mux, tty=False)
+    assert len(demuxed) == 2
+    assert demuxed[0]["stream"] == "stdout" and "secret_abc_123" not in demuxed[0]["message"]
+    assert demuxed[1]["stream"] == "stderr" and "hunter2" not in demuxed[1]["message"]
+
+    parsed_stats = docker_engine.parse_container_stats_payload({
+        "cpu_stats": {"cpu_usage": {"total_usage": 200_000_000, "percpu_usage": [100, 100]}, "system_cpu_usage": 1_000_000_000, "online_cpus": 2},
+        "precpu_stats": {"cpu_usage": {"total_usage": 100_000_000}, "system_cpu_usage": 500_000_000},
+        "memory_stats": {"usage": 64 * 1024 * 1024, "limit": 256 * 1024 * 1024, "stats": {"inactive_file": 4 * 1024 * 1024}},
+    }, container_ref="unit-ctr")
+    assert parsed_stats["cpu_percent"] == 40.0
+    assert parsed_stats["memory_mb"] == 60.0 and parsed_stats["memory_limit_mb"] == 256.0
+
+    for tpl in ("python-fastapi", "node-express", "go-service", "ai-rag-api"):
+        tfiles, tport = docker_engine._render_template_deployment(tpl, f"u-{tpl}")
+        assert "Dockerfile" in tfiles and tport in (3000, 8000, 8080)
+    ws_df, ws_port = docker_engine._detect_workspace_dockerfile(root)
+    assert ws_port in (3000, 8000, 8080)
+    tar_blob = docker_engine._create_tar_context(Path(tmp), extra_files={"Dockerfile": "FROM alpine:3.20\n"})
+    assert len(tar_blob) > 0
+    free_p = docker_engine.allocate_host_port(8100, 8199)
+    assert 8100 <= free_p <= 8199
+
+    # deploy_workload unit tests (mocked _docker_request: state dir, pocketshift_net, port range, actionable errors)
+    orig_docker_request = docker_engine._docker_request
+    try:
+        recorded_calls = []
+        created_payloads = []
+        port_conflict_once = {"pending": True}
+
+        def fake_docker_request(method, path, *, body=None, headers=None, timeout=20.0):
+            recorded_calls.append((method, path))
+            if path.startswith("/build"):
+                return 200, (json.dumps({"stream": "Successfully built abc123\n"}) + "\n").encode("utf-8"), {}
+            if path.startswith("/containers/verify-unit-api/json") or path.startswith("/containers/pocketshift-app-verify-unit-api/json"):
+                return 404, b'{"message":"No such container"}', {}
+            if path.startswith("/containers/json"):
+                return 200, b"[]", {}
+            if path == "/networks":
+                return 200, json.dumps([{"Id": "net1234567890", "Name": "pocketshift_pocketshift_net", "Driver": "bridge", "Scope": "local", "Containers": {}}]).encode("utf-8"), {}
+            if path.startswith("/containers/create"):
+                created_payloads.append(body)
+                return 201, b'{"Id":"unitctr1234567890"}', {}
+            if path == "/containers/unitctr1234567890/start":
+                if port_conflict_once["pending"]:
+                    port_conflict_once["pending"] = False
+                    return 500, b'{"message":"driver failed programming external connectivity: Bind for 0.0.0.0:8100 failed: port is already allocated"}', {}
+                return 204, b"", {}
+            if path.startswith("/containers/unitctr1234567890?force=true"):
+                return 204, b"", {}
+            return 200, b"{}", {}
+
+        docker_engine._docker_request = fake_docker_request
+        dep = docker_engine.deploy_workload("python-fastapi", name="verify-unit-api")
+        expected_dir = Path(tmp) / "deployments" / "verify-unit-api"
+        assert (expected_dir / "Dockerfile").exists()
+        assert (expected_dir / "app" / "main.py").exists()
+        assert dep["deploy_dir"] == str(expected_dir)
+        assert dep["network"] == "pocketshift_pocketshift_net"
+        assert 8100 <= int(dep["host_port"]) <= 8199
+        assert len(created_payloads) == 2, "Expected retry after host port conflict"
+        assert created_payloads[-1]["HostConfig"]["NetworkMode"] == "pocketshift_pocketshift_net"
+        assert db.get_deployed_workload("verify-unit-api") is not None
+        db.delete_deployed_workload("verify-unit-api")
+
+        def failing_build_request(method, path, *, body=None, headers=None, timeout=20.0):
+            if path.startswith("/build"):
+                return 200, (json.dumps({"stream": "Step 1/4\n"}) + "\n" + json.dumps({"error": "pip install failed"}) + "\n").encode("utf-8"), {}
+            return 200, b"[]", {}
+
+        docker_engine._docker_request = failing_build_request
+        try:
+            docker_engine.deploy_workload("python-fastapi", name="verify-fail-build")
+            raise AssertionError("Expected DockerEngineError on build failure")
+        except docker_engine.DockerEngineError as exc:
+            assert exc.status_code == 422, f"Expected 422 on build error, got {exc.status_code}"
+            assert exc.code == "DOCKER_BUILD_FAILED"
+            assert exc.details and exc.details.get("stage") == "build"
+
+        def failing_start_request(method, path, *, body=None, headers=None, timeout=20.0):
+            if path.startswith("/build"):
+                return 200, b'{"stream":"ok\\n"}\n', {}
+            if path.startswith("/containers/json"):
+                return 200, b"[]", {}
+            if path.startswith("/containers/pocketshift-app-verify-fail-start/json"):
+                return 404, b"{}", {}
+            if path == "/networks":
+                return 200, json.dumps([{"Id": "n1", "Name": "pocketshift_net", "Driver": "bridge", "Scope": "local", "Containers": {}}]).encode("utf-8"), {}
+            if path.startswith("/containers/create"):
+                return 201, b'{"Id":"failctr123"}', {}
+            if path == "/containers/failctr123/start":
+                return 500, b'{"message":"exec format error"}', {}
+            if path.startswith("/containers/failctr123?force=true"):
+                return 204, b"", {}
+            return 200, b"{}", {}
+
+        docker_engine._docker_request = failing_start_request
+        try:
+            docker_engine.deploy_workload("python-fastapi", name="verify-fail-start")
+            raise AssertionError("Expected DockerEngineError on start failure")
+        except docker_engine.DockerEngineError as exc:
+            assert exc.status_code == 502, f"Expected 502 on start error, got {exc.status_code}"
+            assert exc.code == "CONTAINER_START_FAILED"
+            assert exc.details and exc.details.get("stage") == "container_start"
+    finally:
+        docker_engine._docker_request = orig_docker_request
+
+    orig_sock = os.environ.get("POCKETSHIFT_DOCKER_SOCKET")
+    os.environ["POCKETSHIFT_DOCKER_SOCKET"] = str(Path(tmp) / "missing-docker.sock")
+    try:
+        try:
+            docker_engine._open_connection(timeout=1.0)
+            raise AssertionError("Expected DockerEngineError for missing socket")
+        except docker_engine.DockerEngineError as exc:
+            assert exc.status_code == 503 and exc.code == "DOCKER_SOCKET_MISSING"
+    finally:
+        if orig_sock is None:
+            os.environ.pop("POCKETSHIFT_DOCKER_SOCKET", None)
+        else:
+            os.environ["POCKETSHIFT_DOCKER_SOCKET"] = orig_sock
 
     # Stack installer & cross-service auto-wiring tests
     init_res = stack_manager.run_init(
@@ -300,9 +459,26 @@ with tempfile.TemporaryDirectory() as tmp:
     assert log_res["returned"] >= 1 and "hidden_tok_999" not in json.dumps(log_res)
     metrics_res = telemetry.get_observability_metrics("15m")
     assert "series" in metrics_res and "audit_score" in metrics_res["series"]
+    assert "containers" in metrics_res and "containers_memory_mb" in metrics_res["series"]
+    ctr_log_res = telemetry.query_logs(source="container", container="nonexistent-test", limit=10)
+    assert ctr_log_res["source"] == "container"
+
+    # Catalog & Diagnostics unit tests
+    cat_res = catalog.get_catalog_status("pro")
+    assert cat_res["total"] == 7 and all("container_status" in s and "ram_mb" in s and "host_port" in s for s in cat_res["services"])
+    oom_sc, oom_pb = diagnostics._classify_inspected_container(
+        "crashed-worker",
+        {"State": {"Status": "exited", "ExitCode": 137, "OOMKilled": True, "Error": ""}, "RestartCount": 3},
+        "killed due to memory pressure",
+    )
+    assert "OOMKilled" in oom_sc and oom_pb["severity"] == "HIGH"
+    live_diag = asyncio.run(diagnostics.diagnose_incident(scenario="live-host"))
+    assert "markdown_runbook" in live_diag and "root_cause" in live_diag
+
     integ_res = telemetry.get_integrations()
     assert any(l["from"] == "mlflow" and l["to"] == "postgresql" for l in integ_res["links"])
     assert any(l["from"] == "mlflow" and l["to"] == "localstack-s3" for l in integ_res["links"])
+    assert all("container_status" in s and "host_port" in s for s in integ_res["services"])
 
     synced = db.list_apps()
     assert len(synced) == 1 and synced[0]["name"] == "smoke-app", f"Unexpected synced apps: {synced}"
@@ -418,17 +594,18 @@ assert summary["total_files"] > 0
 assert summary["infrastructure"]["has_compose"] is True
 assert summary["infrastructure"]["has_kubernetes"] is True
 assert 0 <= summary["readiness_score"] <= 100
-print("  [PASS] SQLite v3, Init/Wiring, Auth/RBAC, Telemetry, Scaffolder, Auditor & AI Hub verified")
+print("  [PASS] SQLite v4, Docker Engine, Init/Wiring, Auth/RBAC, Telemetry, Diagnostics, Catalog, Scaffolder, Auditor & AI Hub verified")
 PY
 
-echo "[6/7] Testing release packaging (./scripts/release.sh v2.0.0)..."
-./scripts/release.sh v2.0.0
+echo "[6/7] Testing release packaging (./scripts/release.sh v3.0.0)..."
+./scripts/release.sh v3.0.0
 for artifact in \
   "dist/community/pocketshift" \
   "dist/community/LICENSE" \
+  "dist/community/app/docker_engine.py" \
   "dist/community/app/static/console.css" \
   "dist/community/app/static/console.js" \
-  "dist/pocketshift-pro-v2.0.0.zip" \
+  "dist/pocketshift-pro-v3.0.0.zip" \
   "dist/branding/logo.svg" \
   "dist/site/logo.svg" \
   "dist/site/index.html" \
@@ -441,16 +618,17 @@ done
 python3 - <<'PY'
 import zipfile
 
-with zipfile.ZipFile("dist/pocketshift-pro-v2.0.0.zip", "r") as zf:
+with zipfile.ZipFile("dist/pocketshift-pro-v3.0.0.zip", "r") as zf:
     names = set(zf.namelist())
 for expected in (
-    "pocketshift-pro-v2.0.0/app/console.html",
-    "pocketshift-pro-v2.0.0/app/static/console.css",
-    "pocketshift-pro-v2.0.0/app/static/console.js",
+    "pocketshift-pro-v3.0.0/app/console.html",
+    "pocketshift-pro-v3.0.0/app/docker_engine.py",
+    "pocketshift-pro-v3.0.0/app/static/console.css",
+    "pocketshift-pro-v3.0.0/app/static/console.js",
 ):
-    assert expected in names, f"Missing {expected} in dist/pocketshift-pro-v2.0.0.zip"
+    assert expected in names, f"Missing {expected} in dist/pocketshift-pro-v3.0.0.zip"
 PY
-echo "  [PASS] All 4 dist/ artifacts (including app/static/) verified"
+echo "  [PASS] All release artifacts (including app/docker_engine.py and app/static/) verified"
 
 echo "[7/7] Live Docker stack verification..."
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
@@ -466,9 +644,39 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
     ./pocketshift down >/dev/null 2>&1 || true
     exit "$rc"
   }
-  trap cleanup EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
+  trap cleanup EXIT INT TERM
+
+  curl_checked() {
+    local label="$1"
+    shift
+    local body_file status curl_rc
+    body_file="$(mktemp)"
+    status=""
+    curl_rc=0
+    status="$(curl -sS -o "$body_file" -w "%{http_code}" "$@")" || curl_rc=$?
+    if [ "$curl_rc" -ne 0 ]; then
+      echo "  [FAIL] ${label}: curl exited ${curl_rc} (HTTP ${status:-000})" >&2
+      if [ -s "$body_file" ]; then
+        echo "  Response body:" >&2
+        cat "$body_file" >&2
+        echo "" >&2
+      fi
+      rm -f "$body_file"
+      return 1
+    fi
+    if [ -z "$status" ] || [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+      echo "  [FAIL] ${label}: HTTP ${status:-000}" >&2
+      if [ -s "$body_file" ]; then
+        echo "  Response body:" >&2
+        cat "$body_file" >&2
+        echo "" >&2
+      fi
+      rm -f "$body_file"
+      return 1
+    fi
+    cat "$body_file"
+    rm -f "$body_file"
+  }
 
   delete_verify_viewer() {
     local allow_not_found="${1:-false}"
@@ -521,17 +729,17 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 
   # Login as cluster-admin
   login_payload="$(python3 -c 'import json,os; print(json.dumps({"username": os.environ["POCKETSHIFT_ADMIN_USER"], "password": os.environ["POCKETSHIFT_ADMIN_PASSWORD"]}))')"
-  login_resp="$(curl -fsS -X POST -H "Content-Type: application/json" -d "$login_payload" "${base_url}/api/auth/login")"
+  login_resp="$(curl_checked "POST /api/auth/login" -X POST -H "Content-Type: application/json" -d "$login_payload" "${base_url}/api/auth/login")"
   admin_token="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["user"]["role"]=="cluster-admin"; print(d["access_token"])' "$login_resp")"
   echo "  [PASS] POST /api/auth/login (cluster-admin) -> HTTP 200 + token"
 
   # Create viewer user (deleting any leftover user first) & verify RBAC 403 enforcement
   delete_verify_viewer true
   viewer_pass="ViewerPass!123"
-  curl -fsS -X POST -H "Authorization: Bearer ${admin_token}" -H "Content-Type: application/json" \
+  curl_checked "POST /api/auth/users" -X POST -H "Authorization: Bearer ${admin_token}" -H "Content-Type: application/json" \
     -d "{\"username\":\"${verify_viewer_user}\",\"password\":\"${viewer_pass}\",\"role\":\"viewer\"}" \
     "${base_url}/api/auth/users" >/dev/null
-  viewer_login="$(curl -fsS -X POST -H "Content-Type: application/json" \
+  viewer_login="$(curl_checked "POST /api/auth/login (viewer)" -X POST -H "Content-Type: application/json" \
     -d "{\"username\":\"${verify_viewer_user}\",\"password\":\"${viewer_pass}\"}" \
     "${base_url}/api/auth/login")"
   viewer_token="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["access_token"])' "$viewer_login")"
@@ -546,9 +754,9 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   echo "  [PASS] Viewer RBAC POST /api/auth/users -> HTTP 403 Forbidden"
 
   # Verify read-only Observability & Integrations endpoints with viewer token
-  obs_metrics="$(curl -fsS -H "Authorization: Bearer ${viewer_token}" "${base_url}/api/observability/metrics?range=15m")"
-  obs_logs="$(curl -fsS -H "Authorization: Bearer ${viewer_token}" "${base_url}/api/observability/logs?level=ALL&limit=50")"
-  obs_integ="$(curl -fsS -H "Authorization: Bearer ${viewer_token}" "${base_url}/api/integrations")"
+  obs_metrics="$(curl_checked "GET /api/observability/metrics" -H "Authorization: Bearer ${viewer_token}" "${base_url}/api/observability/metrics?range=15m")"
+  obs_logs="$(curl_checked "GET /api/observability/logs" -H "Authorization: Bearer ${viewer_token}" "${base_url}/api/observability/logs?level=ALL&limit=50")"
+  obs_integ="$(curl_checked "GET /api/integrations" -H "Authorization: Bearer ${viewer_token}" "${base_url}/api/integrations")"
   python3 - "$obs_metrics" "$obs_logs" "$obs_integ" <<'PY'
 import json, sys
 m = json.loads(sys.argv[1])
@@ -571,6 +779,8 @@ PY
     "/api/system/info" \
     "/api/system/db" \
     "/api/workspace/summary" \
+    "/api/workloads" \
+    "/api/catalog" \
     "/api/audit" \
     "/api/devops/templates" \
     "/api/cloud/status" \
@@ -579,27 +789,35 @@ PY
     "/api/history/audits" \
     "/api/history/diagnoses" \
     "/api/history/events"; do
-    code="$(curl -s -H "Authorization: Bearer ${admin_token}" -o /dev/null -w "%{http_code}" "${base_url}${endpoint}")"
+    ep_body="$(mktemp)"
+    code="$(curl -s -H "Authorization: Bearer ${admin_token}" -o "$ep_body" -w "%{http_code}" "${base_url}${endpoint}" || true)"
     if [ "$code" != "200" ]; then
       echo "  [FAIL] GET ${endpoint} returned HTTP ${code}" >&2
+      if [ -s "$ep_body" ]; then
+        echo "  Response body:" >&2
+        cat "$ep_body" >&2
+        echo "" >&2
+      fi
+      rm -f "$ep_body"
       exit 1
     fi
+    rm -f "$ep_body"
     echo "  [PASS] GET ${endpoint} -> HTTP 200"
   done
 
-  audit_resp="$(curl -fsS -H "Authorization: Bearer ${admin_token}" -X POST "${base_url}/api/audit")"
-  diag_resp="$(curl -fsS -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"scenario":"CrashLoopBackOff"}' "${base_url}/api/diagnose")"
-  scaff_resp="$(curl -fsS -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"template":"python-fastapi","app_name":"verify-api"}' "${base_url}/api/devops/scaffold")"
-  bp_resp="$(curl -fsS -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"stack":"python-fastapi","app_name":"verify-bp"}' "${base_url}/api/devops/blueprints")"
-  assist_resp="$(curl -fsS -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"question":"How to harden Dockerfile?","provider":"auto"}' "${base_url}/api/ai/assist")"
-  bench_resp="$(curl -fsS -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"experiment_name":"live-verify","provider":"auto"}' "${base_url}/api/mlops/benchmark")"
-  mlops_ov="$(curl -fsS -H "Authorization: Bearer ${admin_token}" "${base_url}/api/mlops/overview")"
-  metrics_txt="$(curl -fsS "${base_url}/metrics")"
+  audit_resp="$(curl_checked "POST /api/audit" -H "Authorization: Bearer ${admin_token}" -X POST "${base_url}/api/audit")"
+  diag_resp="$(curl_checked "POST /api/diagnose" -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"scenario":"CrashLoopBackOff"}' "${base_url}/api/diagnose")"
+  scaff_resp="$(curl_checked "POST /api/devops/scaffold" -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"template":"python-fastapi","app_name":"verify-api"}' "${base_url}/api/devops/scaffold")"
+  bp_resp="$(curl_checked "POST /api/devops/blueprints" -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"stack":"python-fastapi","app_name":"verify-bp"}' "${base_url}/api/devops/blueprints")"
+  assist_resp="$(curl_checked "POST /api/ai/assist" -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"question":"How to harden Dockerfile?","provider":"auto"}' "${base_url}/api/ai/assist")"
+  bench_resp="$(curl_checked "POST /api/mlops/benchmark" -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"experiment_name":"live-verify","provider":"auto"}' "${base_url}/api/mlops/benchmark")"
+  mlops_ov="$(curl_checked "GET /api/mlops/overview" -H "Authorization: Bearer ${admin_token}" "${base_url}/api/mlops/overview")"
+  metrics_txt="$(curl_checked "GET /metrics" "${base_url}/metrics")"
 
-  hist_audits="$(curl -fsS -H "Authorization: Bearer ${admin_token}" "${base_url}/api/history/audits?limit=20")"
-  hist_diags="$(curl -fsS -H "Authorization: Bearer ${admin_token}" "${base_url}/api/history/diagnoses?limit=20")"
-  sys_info="$(curl -fsS -H "Authorization: Bearer ${admin_token}" "${base_url}/api/system/info")"
-  ws_summary="$(curl -fsS -H "Authorization: Bearer ${admin_token}" "${base_url}/api/workspace/summary")"
+  hist_audits="$(curl_checked "GET /api/history/audits" -H "Authorization: Bearer ${admin_token}" "${base_url}/api/history/audits?limit=20")"
+  hist_diags="$(curl_checked "GET /api/history/diagnoses" -H "Authorization: Bearer ${admin_token}" "${base_url}/api/history/diagnoses?limit=20")"
+  sys_info="$(curl_checked "GET /api/system/info" -H "Authorization: Bearer ${admin_token}" "${base_url}/api/system/info")"
+  ws_summary="$(curl_checked "GET /api/workspace/summary" -H "Authorization: Bearer ${admin_token}" "${base_url}/api/workspace/summary")"
 
   audit_id="$(python3 - "$audit_resp" "$diag_resp" "$hist_audits" "$hist_diags" "$sys_info" "$ws_summary" "$scaff_resp" "$bp_resp" "$assist_resp" "$bench_resp" "$mlops_ov" "$metrics_txt" <<'PY'
 import json, sys
@@ -617,9 +835,9 @@ bench = json.loads(sys.argv[10])
 mlops_ov = json.loads(sys.argv[11])
 metrics_txt = sys.argv[12]
 
-assert si.get("version") == "2.0.0", f"Expected version 2.0.0, got {si.get('version')}"
+assert si.get("version") == "3.0.0", f"Expected version 3.0.0, got {si.get('version')}"
 assert si.get("db", {}).get("healthy") is True, "DB not healthy"
-assert si.get("db", {}).get("schema_version") == 3, "Expected schema_version 3"
+assert si.get("db", {}).get("schema_version") == 4, "Expected schema_version 4"
 assert ws.get("read_only") is True and ws.get("total_files", 0) > 0
 assert "category_scores" in audit
 
@@ -659,6 +877,68 @@ PY
     exit 1
   fi
   echo "  [PASS] GET /api/exports/diagnosis/${did}?format=markdown -> HTTP 200"
+
+  # Live Docker v3 workload deployment, /healthz check, real logs & cleanup
+  workloads_inv="$(curl_checked "GET /api/workloads" -H "Authorization: Bearer ${admin_token}" "${base_url}/api/workloads")"
+  python3 - "$workloads_inv" <<'PY'
+import json, sys
+inv = json.loads(sys.argv[1])
+assert inv.get("docker_available") is True, f"Docker unavailable inside control-plane: {inv}"
+PY
+
+  deploy_resp="$(curl_checked "POST /api/workloads/deploy" -H "Authorization: Bearer ${admin_token}" -X POST -H "Content-Type: application/json" -d '{"template":"python-fastapi","name":"verify-live-api"}' "${base_url}/api/workloads/deploy")"
+  live_port="$(python3 - "$deploy_resp" <<'PY'
+import json, pathlib, sys
+d = json.loads(sys.argv[1])
+port = int(d.get("host_port") or 0)
+assert 8100 <= port <= 8199, f"Expected host_port in 8100-8199, got {d}"
+assert "pocketshift_net" in str(d.get("network", "")), f"Expected pocketshift_net attachment, got {d}"
+assert pathlib.Path(".pocketshift/deployments/verify-live-api/Dockerfile").exists(), "Missing host-mapped .pocketshift/deployments/verify-live-api/Dockerfile"
+print(port)
+PY
+)"
+  wl_ready=0
+  wl_last_code="000"
+  wl_last_rc=0
+  wl_last_body_file="$(mktemp)"
+  for _i in $(seq 1 30); do
+    wl_last_rc=0
+    wl_last_code="$(curl -sS -o "$wl_last_body_file" -w "%{http_code}" "http://localhost:${live_port}/healthz")" || wl_last_rc=$?
+    if [ "$wl_last_rc" -eq 0 ] && [ "$wl_last_code" -ge 200 ] && [ "$wl_last_code" -lt 300 ]; then
+      wl_ready=1
+      break
+    fi
+    sleep 1
+  done
+  if [ "$wl_ready" -ne 1 ]; then
+    echo "  [FAIL] Deployed workload verify-live-api did not respond on http://localhost:${live_port}/healthz (curl_rc=${wl_last_rc}, HTTP ${wl_last_code})" >&2
+    if [ -s "$wl_last_body_file" ]; then
+      echo "  Last /healthz response body:" >&2
+      cat "$wl_last_body_file" >&2
+      echo "" >&2
+    fi
+    rm -f "$wl_last_body_file"
+    echo "  Workload container logs:" >&2
+    curl -sS -H "Authorization: Bearer ${admin_token}" "${base_url}/api/workloads/verify-live-api/logs?tail=50" >&2 || true
+    echo "" >&2
+    exit 1
+  fi
+  rm -f "$wl_last_body_file"
+  echo "  [PASS] Live workload deployed and /healthz -> HTTP ${wl_last_code} on port ${live_port}"
+
+  wl_logs="$(curl_checked "GET /api/workloads/verify-live-api/logs" -H "Authorization: Bearer ${admin_token}" "${base_url}/api/workloads/verify-live-api/logs?tail=50")"
+  python3 - "$wl_logs" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert "container" in d and "lines" in d, f"Unexpected logs payload: {d}"
+PY
+  echo "  [PASS] GET /api/workloads/verify-live-api/logs -> HTTP 200"
+
+  ./pocketshift ps >/dev/null
+  ./pocketshift logs verify-live-api 20 >/dev/null
+  ./pocketshift diagnose-live >/dev/null
+  curl_checked "DELETE /api/workloads/verify-live-api" -H "Authorization: Bearer ${admin_token}" -X DELETE "${base_url}/api/workloads/verify-live-api" >/dev/null
+  echo "  [PASS] Removed live test workload verify-live-api"
 
   ./pocketshift new-app
   ./pocketshift scaffold python-fastapi verify-cli-app
